@@ -30,8 +30,15 @@ public class BackupOptions
 }
 
 /// <summary>How the last backup went.</summary>
-public record BackupState(DateTime At, bool Ok, string? Name, long Bytes, bool OffSite, string? Problem, string By);
-public record BackupFile(string Name, DateTime At, long Bytes, bool OnSite, bool OffSite);
+/// <param name="Kind">How it came to be made: scheduled, start or adhoc (BackupKinds).</param>
+public record BackupState(DateTime At, bool Ok, string? Name, long Bytes, bool OffSite, string? Problem, string By, string Kind = BackupKinds.Scheduled);
+public record BackupFile(string Name, DateTime At, long Bytes, bool OnSite, bool OffSite)
+{
+    /// <summary>scheduled, start or adhoc; null for a copy made before this was recorded and not found in the audit log.</summary>
+    public string? Kind { get; init; }
+    /// <summary>Who or what made it.</summary>
+    public string? By { get; init; }
+}
 
 /// <summary>
 /// Copies of the site's database: one every hour, one every time the site starts (which is what a deploy does,
@@ -89,9 +96,9 @@ public class DatabaseBackups(AppDbContext db, StorageOptions storage, BackupOpti
     }
 
     /// <summary>Makes a copy now and records how it went. One at a time: a second request waits for the first.</summary>
-    public async Task<BackupState> RunAsync(string by, CancellationToken ct = default)
+    public async Task<BackupState> RunAsync(string by, string kind, CancellationToken ct = default)
     {
-        var state = await MakeAsync(by, ct);
+        var state = await MakeAsync(by, kind, ct);
         await RecordAsync(state, ct);
         return state;
     }
@@ -105,7 +112,7 @@ public class DatabaseBackups(AppDbContext db, StorageOptions storage, BackupOpti
     /// Makes a copy without reading or writing any of the site's own tables, so it can be made before the
     /// database is brought up to date by a new version. Record it afterwards with <see cref="RecordAsync"/>.
     /// </summary>
-    public async Task<BackupState> MakeAsync(string by, CancellationToken ct = default)
+    public async Task<BackupState> MakeAsync(string by, string kind, CancellationToken ct = default)
     {
         await Gate.WaitAsync(ct);
         try
@@ -139,12 +146,12 @@ public class DatabaseBackups(AppDbContext db, StorageOptions storage, BackupOpti
                     }
                 }
                 PruneOnSite(now);
-                return new BackupState(now, problem is null, name, bytes, offSite, problem, by);
+                return new BackupState(now, problem is null, name, bytes, offSite, problem, by, kind);
             }
             catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException)
             {
                 log.LogError(ex, "The database could not be backed up");
-                return new BackupState(now, false, null, 0, false, $"No copy could be made: {ex.Message.Split('\n')[0]}", by);
+                return new BackupState(now, false, null, 0, false, $"No copy could be made: {ex.Message.Split('\n')[0]}", by, kind);
             }
         }
         finally { Gate.Release(); }
@@ -158,9 +165,52 @@ public class DatabaseBackups(AppDbContext db, StorageOptions storage, BackupOpti
         row.Value = JsonSerializer.Serialize(state, Json);
         row.UpdatedAt = DateTime.UtcNow;
         row.UpdatedBy = state.By;
+        // How this copy came to be made, kept by its name.
+        if (state.Name is not null && !await db.BackupRecords.AnyAsync(r => r.Name == state.Name, ct))
+            db.BackupRecords.Add(new BackupRecord { Name = state.Name, At = state.At, Kind = state.Kind, By = state.By });
         await db.SaveChangesAsync(ct);
         await audit.LogRawAsync(null, state.By, null, null, state.Ok ? "DatabaseBackedUp" : "DatabaseBackupFailed", "Database", null,
-            new { state.Name, state.Bytes, state.OffSite, state.Problem });
+            new { state.Name, state.Bytes, state.OffSite, state.Problem, state.Kind });
+    }
+
+    /// <summary>
+    /// Deletes one copy for good, from the site's disk and from storage. The newest copy is never deleted, so there
+    /// is always one to go back to: make another first. Returns what was deleted, or why nothing was.
+    /// </summary>
+    public async Task<(BackupFile? Deleted, string? Problem)> DeleteAsync(string name, CancellationToken ct = default)
+    {
+        if (!IsBackupName(name)) return (null, "That is not a backup.");
+        await Gate.WaitAsync(ct);
+        try
+        {
+            var all = await ListAsync(ct);
+            var target = all.FirstOrDefault(f => f.Name == name);
+            if (target is null) return (null, "That backup is no longer there.");
+            if (all[0].Name == name) return (null, "This is the newest backup, and the newest one is always kept. Press Back up now to make another, then delete this one.");
+            var file = Path.Combine(Folder, name);
+            if (File.Exists(file)) File.Delete(file);
+            if (target.OffSite && Container() is { } container)
+            {
+                try { await container.DeleteBlobIfExistsAsync(name, cancellationToken: ct); }
+                catch (Exception ex) when (ex is Azure.RequestFailedException or AuthenticationFailedException)
+                {
+                    log.LogError(ex, "A database copy could not be deleted from storage");
+                    return (null, $"It was removed from the site's disk, but could not be deleted from Azure Storage: {ex.Message.Split('\n')[0]}");
+                }
+            }
+            if (await db.BackupRecords.FirstOrDefaultAsync(r => r.Name == name, ct) is { } record)
+            {
+                db.BackupRecords.Remove(record);
+                await db.SaveChangesAsync(ct);
+            }
+            return (target, null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log.LogError(ex, "A database copy could not be deleted");
+            return (null, $"The backup could not be deleted: {ex.Message.Split('\n')[0]}");
+        }
+        finally { Gate.Release(); }
     }
 
     /// <summary>A consistent, checked, compressed copy of the database at <paramref name="file"/>.</summary>
@@ -254,7 +304,16 @@ public class DatabaseBackups(AppDbContext db, StorageOptions storage, BackupOpti
                 log.LogWarning("The copies in storage could not be listed: {Message}", ex.Message.Split('\n')[0]);
             }
         }
-        return found.Values.OrderByDescending(f => f.Name).ToList();
+        // How each one came to be made. Records of copies that have since been cleared away go too.
+        var records = await db.BackupRecords.ToListAsync(ct);
+        var gone = records.Where(r => !found.ContainsKey(r.Name)).ToList();
+        if (gone.Count > 0 && found.Count > 0)
+        {
+            db.BackupRecords.RemoveRange(gone);
+            await db.SaveChangesAsync(ct);
+        }
+        var known = records.ToDictionary(r => r.Name);
+        return found.Values.OrderByDescending(f => f.Name).Select(f => known.TryGetValue(f.Name, out var r) ? f with { Kind = r.Kind, By = r.By } : f).ToList();
     }
 
     /// <summary>Opens a copy for download: from the site's disk when it is there, otherwise from storage.</summary>
@@ -282,7 +341,7 @@ public class BackupWorker(IServiceScopeFactory scopes, BackupOptions options, IL
             {
                 using var scope = scopes.CreateScope();
                 var backups = scope.ServiceProvider.GetRequiredService<DatabaseBackups>();
-                if (await backups.DueAsync(DateTime.UtcNow, stoppingToken)) await backups.RunAsync("Hourly backup", stoppingToken);
+                if (await backups.DueAsync(DateTime.UtcNow, stoppingToken)) await backups.RunAsync("Hourly backup", BackupKinds.Scheduled, stoppingToken);
             }
             catch (OperationCanceledException) { return; }
             catch (Exception ex) { log.LogError(ex, "The hourly backup round failed"); }

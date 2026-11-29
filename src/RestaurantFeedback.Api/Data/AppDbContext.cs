@@ -24,6 +24,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<AiRequest> AiRequests => Set<AiRequest>();
     public DbSet<AttentionDismissal> AttentionDismissals => Set<AttentionDismissal>();
     public DbSet<GroupOnboarding> GroupOnboardings => Set<GroupOnboarding>();
+    public DbSet<BackupRecord> BackupRecords => Set<BackupRecord>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {

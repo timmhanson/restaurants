@@ -1840,6 +1840,31 @@ public class PostGridTests(ApiFactory factory)
         }
         Assert.DoesNotContain((await site.GetFromJsonAsync<SystemOverview>("/api/system/overview"))!.Attention, a => a.Title.Contains("back", StringComparison.OrdinalIgnoreCase));
 
+        // Each copy says how it came to be made: this one by a person ("Back up now"), the next on the hourly schedule.
+        Assert.Equal(("adhoc", ApiFactory.SuperAdminUser), (listed.Kind, listed.By));
+        await Task.Delay(1100); // copies are named to the second
+        using (var scope = factory.Services.CreateScope())
+            Assert.True((await scope.ServiceProvider.GetRequiredService<DatabaseBackups>().RunAsync("Hourly backup", BackupKinds.Scheduled)).Ok);
+        var two = (await site.GetFromJsonAsync<BackupsDto>("/api/system/backups"))!;
+        Assert.Equal(("scheduled", "Hourly backup"), (two.Files[0].Kind, two.Files[0].By));
+        Assert.Equal("adhoc", two.Files.Single(f => f.Name == listed.Name).Kind);
+
+        // A copy can be deleted for good by the System Administrator only, and never the newest one.
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.DeleteAsync($"/api/system/backups/{listed.Name}")).StatusCode);
+        var newest = await site.DeleteAsync($"/api/system/backups/{two.Files[0].Name}");
+        Assert.Equal(HttpStatusCode.BadRequest, newest.StatusCode);
+        Assert.Contains("newest backup", await newest.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, (await site.DeleteAsync("/api/system/backups/restaurant-feedback-19990101-000000.db.gz")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await site.DeleteAsync("/api/system/backups/keys.xml")).StatusCode);
+        var after = await site.DeleteAsync($"/api/system/backups/{listed.Name}");
+        Assert.Equal(HttpStatusCode.OK, after.StatusCode);
+        Assert.DoesNotContain((await after.Content.ReadFromJsonAsync<BackupsDto>())!.Files, f => f.Name == listed.Name);
+        using (var scope = factory.Services.CreateScope())
+            Assert.False(File.Exists(Path.Combine(scope.ServiceProvider.GetRequiredService<DatabaseBackups>().Folder, listed.Name)));
+        Assert.Equal(HttpStatusCode.NotFound, (await site.GetAsync($"/api/system/backups/{listed.Name}/download")).StatusCode);
+        Assert.True(await Db(db => Task.FromResult(db.AuditLogs.Any(a => a.Action == "DatabaseBackupDeleted" && a.Details!.Contains(listed.Name) && a.Details.Contains("\"kind\":\"adhoc\""))
+                                                   && !db.BackupRecords.Any(r => r.Name == listed.Name))));
+
         // What is kept: every copy for two days, then the first copy of each day for three months, then the first of each month always.
         string N(string stamp) => $"restaurant-feedback-{stamp}.db.gz";
         var now = new DateTime(2026, 11, 27, 12, 0, 0, DateTimeKind.Utc);

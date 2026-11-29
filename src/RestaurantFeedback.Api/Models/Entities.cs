@@ -746,6 +746,30 @@ public class AttentionDismissal
     public DateTime DismissedAt { get; set; } = DateTime.UtcNow;
 }
 
+/// <summary>
+/// How one copy of the database came to be made: on the hourly schedule, automatically when the site started, or
+/// by a person pressing "Back up now". Kept by the copy's file name, beside the files themselves, which live on the
+/// site's disk and in storage. A record goes when its copy does.
+/// </summary>
+public class BackupRecord
+{
+    [System.ComponentModel.DataAnnotations.Key] public string Name { get; set; } = "";
+    public DateTime At { get; set; }
+    /// <summary>scheduled, start or adhoc (see BackupKinds).</summary>
+    public string Kind { get; set; } = "";
+    public string By { get; set; } = "";
+}
+
+public static class BackupKinds
+{
+    /// <summary>The hourly backup.</summary>
+    public const string Scheduled = "scheduled";
+    /// <summary>Made by the site itself as it started (a deploy or a restart), before anything was changed.</summary>
+    public const string Start = "start";
+    /// <summary>Made by a person, with "Back up now".</summary>
+    public const string AdHoc = "adhoc";
+}
+
 public static class AiKinds
 {
     public const string Card = "card", Design = "design";

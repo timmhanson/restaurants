@@ -835,7 +835,8 @@ export interface DirectoryRestaurant {
 export interface Backups {
   enabled: boolean
   last?: { at: string; ok: boolean; name?: string | null; bytes: number; offSite: boolean; problem?: string | null; by: string } | null
-  files: { name: string; at: string; bytes: number; onSite: boolean; offSite: boolean }[]
+  /** kind: how it came to be made (scheduled, at start-up, or ad-hoc by a person); absent for an old copy nothing is known about. */
+  files: { name: string; at: string; bytes: number; onSite: boolean; offSite: boolean; kind?: 'scheduled' | 'start' | 'adhoc' | string | null; by?: string | null }[]
   offSite: boolean; everyMinutes: number; keepHourlyHours: number; keepDailyDays: number; onSiteDays: number
 }
 export interface SystemPerson { user: UserDto; restaurants: string[]; lastSeen?: string | null; interactions30d: number }

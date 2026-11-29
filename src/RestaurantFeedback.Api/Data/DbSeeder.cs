@@ -43,7 +43,7 @@ public static class DbSeeder
         if (backups.Options.Enabled && backups.HasDatabase)
         {
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            before = await backups.MakeAsync(DatabaseBackups.BeforeStart, limit.Token);
+            before = await backups.MakeAsync(DatabaseBackups.BeforeStart, BackupKinds.Start, limit.Token);
             log.LogInformation("Backup before start: {Outcome}", before.Ok ? before.Name : before.Problem);
         }
 

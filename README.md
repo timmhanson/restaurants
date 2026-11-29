@@ -693,6 +693,13 @@ Tests: `dotnet test` (unit tests for guest matching plus end-to-end API tests on
   System Status lists the copies with Download (SuperAdmin only, asked for and audited: `DatabaseBackedUp`,
   `DatabaseBackupFailed`, `DatabaseBackupDownloaded`). The Overview says so when the last backup failed or is
   more than six hours old.
+  **How each copy came to be made** is kept by its name (`BackupRecord`, `BackupKinds`) and shown beside it:
+  **Scheduled** (the hourly backup), **At start-up** (made by the site as it started, before anything changed) or
+  **Ad-hoc** (a person pressed Back up now, with who). Copies made before this was recorded were filled in from
+  the audit log. All three kinds are kept and cleared by the same rules above.
+  **Deleting a copy** (`DELETE /api/system/backups/{name}`, SuperAdmin only) removes it for good from the disk
+  and from storage, after a confirmation that names it, with an audit row (`DatabaseBackupDeleted`). The newest
+  copy can never be deleted, so there is always one to go back to.
   **To restore:** stop the site, replace `/home/data/restaurant-feedback.db` with the unzipped copy (remove any
   `-wal` and `-shm` files beside it), start the site. The Data Protection key ring (`/home/data/keys`) is
   deliberately not in a copy; restored onto a new site, the outside services' keys are entered again on

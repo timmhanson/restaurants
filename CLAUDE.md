@@ -66,6 +66,9 @@ See README.md for the architecture, roles and deployment.
 - **Back up before every deploy and every change to the database's structure.** The site copies its database at
   every start, before migrations run, and every hour (`DatabaseBackups`); take a hand copy through Kudu before
   pushing as well, and never run SQL against the live database without one.
+- **A backup is deleted only by a System Administrator, one at a time, after a confirmation that names it, with
+  an audit row; the newest copy is never deleted.** Each copy records how it was made (scheduled, at start-up or
+  ad-hoc).
 - **Everything worth keeping must be in a backup.** The SQLite database is copied to the site's disk and
   to Blob Storage (`DatabaseBackups`). Keep new data in the database (or in Blob Storage) so it is covered; never
   put the Data Protection key ring, or any key, into a backup.

@@ -275,6 +275,27 @@ namespace RestaurantFeedback.Api.Data.Migrations
                     b.ToTable("AuditLogs");
                 });
 
+            modelBuilder.Entity("RestaurantFeedback.Api.Models.BackupRecord", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("BackupRecords");
+                });
+
             modelBuilder.Entity("RestaurantFeedback.Api.Models.CardDesign", b =>
                 {
                     b.Property<int>("Id")
