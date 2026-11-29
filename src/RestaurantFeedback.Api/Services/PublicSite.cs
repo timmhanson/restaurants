@@ -19,6 +19,13 @@ public class SiteOptions
     public string CompanyUrl { get; set; } = "https://granarysoftware.com";
     /// <summary>Where a new Contact Us request and a new sign-up are emailed.</summary>
     public string SalesEmail { get; set; } = "sales@granarysoftware.com";
+    /// <summary>The site's own address, where its other names send people.</summary>
+    public string Home { get; set; } = "https://nextoneonus.com";
+    /// <summary>
+    /// Other domain names that point at the site. Anyone arriving by one is sent to the same page at <see cref="Home"/>.
+    /// The site's first address (…azurewebsites.net) is not one of them: cards already printed carry it, so it keeps working.
+    /// </summary>
+    public string[] RedirectHosts { get; set; } = ["nextoneisonus.com", "www.nextoneisonus.com", "nextvisitonus.com", "www.nextvisitonus.com"];
     public int ContactPerHour { get; set; } = 5;
     /// <summary>For the whole site, so a flood cannot fill the database or the mailbox.</summary>
     public int ContactPerDay { get; set; } = 300;

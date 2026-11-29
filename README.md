@@ -576,6 +576,10 @@ What a visitor types is kept on the request itself and never in the audit or int
 The pictures of the site on the home page (`web/src/public/shots`) are real screens of a made-up restaurant group in a
 local copy: no real guest, restaurant or brand appears in them.
 
+The site's other domain names (`nextoneisonus.com`, `nextvisitonus.com`, each with `www`) point at the same App Service
+and are sent on, permanently, to the same page at `https://nextoneonus.com` (`Site:RedirectHosts`, the first thing in
+`Program.cs`). Each has its own free managed certificate in Azure, so the redirect works over https.
+
 Someone who still comes by the first address (`…azurewebsites.net`) gets a banner across the top of every page with a
 button to the same page on NextOneOnUs.com (`OldAddressBanner.tsx`). The old address keeps working, for cards already
 printed with it.

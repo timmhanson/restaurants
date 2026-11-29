@@ -185,6 +185,19 @@ builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 
+// The site's other domain names: whoever arrives by one is sent, for good, to the same page at the site's own address.
+// Certificate checks (/.well-known) are left alone so those names' certificates can be renewed.
+var siteNames = app.Services.GetRequiredService<SiteOptions>();
+app.Use(async (ctx, next) =>
+{
+    if (siteNames.RedirectHosts.Contains(ctx.Request.Host.Host, StringComparer.OrdinalIgnoreCase) && !ctx.Request.Path.StartsWithSegments("/.well-known"))
+    {
+        ctx.Response.Redirect(siteNames.Home.TrimEnd('/') + ctx.Request.Path + ctx.Request.QueryString, permanent: true);
+        return;
+    }
+    await next();
+});
+
 var appVersion = CachePolicy.AppVersion(app.Environment);
 app.Services.GetRequiredService<AppInfo>().Version = appVersion;
 app.UseCors();

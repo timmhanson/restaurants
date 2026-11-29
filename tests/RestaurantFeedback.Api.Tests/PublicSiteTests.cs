@@ -37,6 +37,22 @@ public class PublicSiteTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task The_sites_other_domain_names_send_people_to_its_own_address()
+    {
+        var client = factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        foreach (var name in new[] { "nextoneisonus.com", "www.nextoneisonus.com", "nextvisitonus.com", "WWW.NextVisitOnUs.com" })
+        {
+            var res = await client.GetAsync($"http://{name}/prices?from=card");
+            Assert.Equal(HttpStatusCode.MovedPermanently, res.StatusCode);
+            Assert.Equal("https://nextoneonus.com/prices?from=card", res.Headers.Location!.ToString());
+        }
+        // A scanned card's address goes across whole; the site's own names are served as they are.
+        Assert.Equal("https://nextoneonus.com/v/abc-123", (await client.GetAsync("http://nextvisitonus.com/v/abc-123")).Headers.Location!.ToString());
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("http://nextoneonus.com/api/health")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("http://restaurant-feedback-45200.azurewebsites.net/api/health")).StatusCode);
+    }
+
+    [Fact]
     public async Task A_contact_request_is_kept_emailed_and_handled_by_the_system_administrator_only()
     {
         var visitor = Visitor("198.51.100.2");
