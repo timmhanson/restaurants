@@ -35,5 +35,8 @@ deploy/.secrets/
 appsettings.Local.json
 publish.zip
 
+# What tools/CulversAddresses writes
+culvers-addresses.*
+
 # Local Claude Code launch configs
 .claude/

@@ -736,6 +736,20 @@ Put a super admin and any other local-only values in `src/RestaurantFeedback.Api
 
 Tests: `dotnet test` (unit tests for guest matching plus end-to-end API tests on a throw-away SQLite file).
 
+## Tools
+
+`tools/CulversAddresses` is a .NET 8 console app, apart from the site, that writes the address of every
+Culver's restaurant to a CSV file (about 1,100 rows, under a minute):
+
+```bash
+dotnet run --project tools/CulversAddresses -- --out culvers-addresses.csv
+```
+
+It asks culvers.com the same question its "Find a Location" page asks (`/api/locator/getLocations`), box by box
+across the country because one answer holds at most 100 restaurants, then checks the result against the
+restaurant pages in the site's sitemap. `--json file` writes the same rows as JSON; `--delay 250` is the pause
+between searches in milliseconds. The output is git-ignored.
+
 ## Deploy
 
 - `deploy/provision.sh` creates the Azure resources (idempotent) and prints the app settings to configure.
