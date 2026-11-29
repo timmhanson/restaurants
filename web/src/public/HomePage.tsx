@@ -6,7 +6,7 @@ import { BrowserFrame } from './home/Frame'
 import MailJourney from './home/MailJourney'
 import Postcard from './home/Postcard'
 import TimeSaver from './home/TimeSaver'
-import PublicLayout, { Reveal, dollars, usePublicSite } from './PublicLayout'
+import PublicLayout, { Reveal, dollars, freeToStart, usePublicSite } from './PublicLayout'
 import analytics from './shots/analytics.webp'
 import assistant from './shots/assistant.webp'
 import cardDesign from './shots/card-design.webp'
@@ -183,7 +183,7 @@ export default function HomePage() {
             <h2 className="mk-h2">Pay for the cards you send. Nothing else.</h2>
             <p className="mk-lead">
               No monthly fee, no contract and nothing to install.
-              {freeCards > 0 || freePresses > 0 ? ` To start, ${[freeCards > 0 ? `your first ${freeCards === 1 ? 'mailed card is' : `${freeCards} mailed cards are`}` : '', freePresses > 0 ? `${freeCards > 0 ? '' : 'your first '}${freePresses} presses of the assistant${freeCards > 0 ? '' : ' are'}` : ''].filter(Boolean).join(' and ')} on us.` : ''}
+              {freeCards > 0 || freePresses > 0 ? ` To start, ${freeToStart(freeCards, freePresses)}.` : ''}
             </p>
           </Reveal>
           <Reveal>

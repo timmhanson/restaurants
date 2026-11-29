@@ -37,6 +37,17 @@ export function usePublicSite(): PublicSite | null {
 
 export const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`
 
+/** "your first 3 mailed cards and 20 presses of the assistant are on us": what a new account gets free. Empty when it gets nothing. */
+export function freeToStart(cards: number, presses: number): string {
+  const parts = [
+    cards > 0 ? (cards === 1 ? 'mailed card' : `${cards} mailed cards`) : '',
+    presses > 0 ? (presses === 1 ? 'press of the assistant' : `${presses} presses of the assistant`) : '',
+  ].filter(Boolean)
+  if (parts.length === 0) return ''
+  const single = parts.length === 1 && (cards === 1 || (cards === 0 && presses === 1))
+  return `your first ${parts.join(' and ')} ${single ? 'is' : 'are'} on us`
+}
+
 /** Fades a block in the first time it scrolls into view. People who ask for less motion get it at once. */
 export function Reveal({ children, className = '', delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null)

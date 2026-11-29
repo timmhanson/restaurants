@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
-import PublicLayout, { PageHead, dollars, usePublicSite } from './PublicLayout'
+import PublicLayout, { PageHead, dollars, freeToStart, usePublicSite } from './PublicLayout'
 
 const pct = (n: number) => `${Number(n.toFixed(2))}%`
 
@@ -16,7 +16,7 @@ export default function PricesPage() {
       <PageHead kicker="Prices" title="Pay for the cards you send. Nothing else.">
         No monthly fee, no set-up fee and no contract. You are billed once a month for what went out that month, and you set the most that may ever be.
         {site && (site.freeMailedCards > 0 || site.freeAssistantUses > 0)
-          ? ` To start, ${[site.freeMailedCards > 0 ? `${site.freeMailedCards} mailed card${site.freeMailedCards === 1 ? '' : 's'}` : '', site.freeAssistantUses > 0 ? `${site.freeAssistantUses} presses of the assistant` : ''].filter(Boolean).join(' and ')} are on us, with no payment method needed.`
+          ? ` To start, ${freeToStart(site.freeMailedCards, site.freeAssistantUses)}, with no payment method needed.`
           : ''}
       </PageHead>
       <section className="mk-section" style={{ paddingTop: '3.5rem' }}>
