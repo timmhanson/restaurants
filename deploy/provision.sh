@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Creates (or re-asserts) every Azure resource the app uses. Idempotent.
-# Everything lives in one dedicated resource group on free / lowest-cost tiers:
-#   - App Service plan F1 (Linux, free)      -> hosts the .NET 10 API + React app
+# Everything lives in one dedicated resource group on low-cost tiers:
+#   - App Service plan B1 (Linux, ~$13/mo)   -> hosts the .NET 10 API + React app; Always On, so it never sleeps
 #   - Storage account Standard_LRS           -> one JSON blob per investment group (settings)
 #   - System-assigned managed identity       -> the web app reads/writes blobs without secrets
 # The SQLite database lives on the App Service persistent share at /home/data.
@@ -14,9 +14,9 @@ APP=${APP:-restaurant-feedback-45200}
 SA=${SA:-strestfeedback45200}
 
 az group create -n "$RG" -l "$LOC" --tags project=restaurant-feedback -o none
-az appservice plan create -n "$PLAN" -g "$RG" -l "$LOC" --is-linux --sku F1 -o none
+az appservice plan create -n "$PLAN" -g "$RG" -l "$LOC" --is-linux --sku B1 -o none
 az webapp create -n "$APP" -g "$RG" -p "$PLAN" --runtime "DOTNETCORE:10.0" -o none 2>/dev/null || true
-az webapp config set -n "$APP" -g "$RG" --always-on false --http20-enabled true --ftps-state Disabled -o none
+az webapp config set -n "$APP" -g "$RG" --always-on true --http20-enabled true --ftps-state Disabled -o none
 az webapp update -n "$APP" -g "$RG" --https-only true -o none
 
 az storage account create -n "$SA" -g "$RG" -l "$LOC" --sku Standard_LRS --kind StorageV2 --access-tier Hot \

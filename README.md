@@ -7,7 +7,7 @@ replacing the spreadsheet. Built for investment groups that operate several Culv
 - **Front end:** React 19 + Vite + TypeScript (`web`), served by the API from `wwwroot` in production.
 - **Settings:** one JSON blob per investment group in Azure Blob Storage (local files in development).
 - **Email:** Azure Communication Services Email sends the 6-digit verification codes (logged to the console in development).
-- **Hosting:** Azure App Service **F1 (free)** + a Standard_LRS storage account, all in `rg-restaurant-feedback`.
+- **Hosting:** Azure App Service **B1 (Basic, Linux, Always On, about $13/month)** + a Standard_LRS storage account, all in `rg-restaurant-feedback`.
 
 ## Roles and permissions
 
@@ -785,10 +785,12 @@ Configuration keys (App Service settings use `__` as the separator): `Connection
 `DoNotReply@<id>.azurecomm.net` address of the Azure-managed domain), and the `Seed__*` values for the
 first super admin, group, restaurant and owner.
 
-Azure resources: `rg-restaurant-feedback` holds the F1 plan + web app, the storage account, and the
-Communication Services + Email Communication Service resources. Everything except email is on a free
-tier; email is pay-per-message (fractions of a cent).
+Azure resources: `rg-restaurant-feedback` holds the B1 plan + web app, the storage account, and the
+Communication Services + Email Communication Service resources, all in the Pay-As-You-Go subscription. The
+plan is about $13/month ($0.018/hour); storage and email are pay-per-use (cents).
 
-Free-tier notes: F1 sleeps after 20 minutes idle, so the first request can take 30 to 60 seconds, and it
-has a 60 CPU-minutes/day quota. The SQLite file lives on the persistent `/home/data` share. To grow, move
-the plan to B1 and swap SQLite for Azure SQL (change the EF provider and regenerate the migration).
+Plan notes: the site moved from F1 (free) to B1 on 2026-11-15. On F1 it slept after 20 minutes idle and took
+20 seconds to 2 minutes to wake, with a 60 CPU-minutes/day quota. B1 has Always On, so it stays awake; it
+restarts only on a deploy or Azure maintenance (about 20 seconds). The SQLite file and the Data Protection
+key ring live on the persistent `/home/data` share, which a plan change leaves untouched. To grow further,
+swap SQLite for Azure SQL (change the EF provider and regenerate the migration).
