@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import type { GroupSettings } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import PostageAccountPanel from '../components/PostageAccountPanel'
+import SourcesEditor from '../components/SourcesEditor'
 import { OWN_POSTAGE } from '../features'
 import PostcardSettingsEditor from '../components/PostcardSettingsEditor'
 import { Alert, Field, Spinner, fmtDateTime } from '../components/ui'
@@ -129,6 +130,10 @@ export default function SettingsPage() {
             <div className="panel">
               <h2>Reasons</h2>
               <ListEditor label="Reason categories" items={s.reasonCategories} onChange={(v) => change({ ...s, reasonCategories: v })} placeholder="Order mistake" hint="Why the guest received a card. Drives the dropdown and the analytics charts." />
+              <br />
+              <Field label="How comments come in" hint="The choices for “How did this comment come in?” on Enter Card, for all your restaurants, and the bars on Analytics. Tick “Needs phone number” where a manager should be able to call back. Cards already entered keep the way they came in.">
+                <SourcesEditor items={s.commentSources ?? []} onChange={(v) => change({ ...s, commentSources: v })} />
+              </Field>
               <br />
               <ListEditor label="Reply methods" items={s.replyMethods ?? []} onChange={(v) => change({ ...s, replyMethods: v })} placeholder="Phone call" hint="How managers can reply to a guest. They pick one when they confirm a reply or log an attempt." />
             </div>

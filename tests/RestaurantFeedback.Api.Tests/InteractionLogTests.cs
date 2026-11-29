@@ -91,7 +91,7 @@ public class InteractionLogTests(ApiFactory factory)
         }
         var group = Assert.Single(report!.ByGroup);
         Assert.Equal(me.GroupId, group.Id);
-        Assert.True(group.Stats.Cards >= 1 && group.Stats.Phone >= 1 && group.Stats.WaitingOverAWeek >= 1);
+        Assert.True(group.Stats.Cards >= 1 && group.Stats.Sources.Any(x => x.Name == "Phone call" && x.Count >= 1) && group.Stats.WaitingOverAWeek >= 1);
         Assert.True(group.ActiveUsers >= 1 && group.Interactions >= 1);
         Assert.Contains(report.ByRestaurant, r => r.Id == rid && r.Stats.Cards >= 1);
         Assert.Contains(report.TopUsers, u => u.Id == me.Id && u.CardsEntered >= 1);

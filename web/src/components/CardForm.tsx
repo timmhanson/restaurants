@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import type { AiProcessResponse } from '../api/types'
 import { AiCardPanel } from './AiAssistant'
 import { api, ApiError } from '../api/client'
-import { COMMENT_SOURCES, PHONE_SOURCE, type CommentRequest, type CommentSummary, type DuplicateCheckResult } from '../api/types'
+import { type CommentRequest, type CommentSummary, type DuplicateCheckResult } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import AddressCheckNote from './AddressCheckNote'
 import AddressSuggestInput from './AddressSuggestInput'
@@ -190,7 +190,10 @@ export default function CardForm({ initial, editingId, onSaved, onCancel, submit
   const expires = useMemo(() => (v.dateIssued ? addMonths(v.dateIssued, validity) : ''), [v.dateIssued, validity])
   const reasons = settings?.reasonCategories ?? []
   const offers = settings?.couponOffers ?? []
-  const byPhone = v.source === PHONE_SOURCE
+  // The group's own ways a comment comes in. A card being changed keeps the way it came in, even one since taken off the list.
+  const listed = settings?.commentSources ?? []
+  const sources = initial.source && !listed.some((s) => s.name === initial.source) ? [...listed, { name: initial.source, hint: 'No longer on your list', needsPhone: false }] : listed
+  const byPhone = Boolean(sources.find((s) => s.name === v.source)?.needsPhone)
   // Cards entered before "how it came in" was asked may be edited without choosing one.
   const hadSource = Boolean(initial.source)
 
@@ -242,8 +245,8 @@ export default function CardForm({ initial, editingId, onSaved, onCancel, submit
     e.preventDefault()
     setError(null)
     if (!v.restaurantId) return fail('Pick a restaurant.')
-    if (!v.source && (!editingId || hadSource)) return fail('Choose how the comment came in: SMG survey, Culvers.com or a phone call.')
-    if (byPhone && !v.phone?.trim()) return fail("The guest called, so enter their phone number.")
+    if (!v.source && sources.length > 0 && (!editingId || hadSource)) return fail('Choose how the comment came in.')
+    if (byPhone && !v.phone?.trim()) return fail(`The comment came in by “${v.source}”, so enter the guest’s phone number.`)
     if (!v.reason) return fail('Pick a reason.')
     if (settings?.requirePhoneOrAddress && !v.phone?.trim() && !v.streetAddress?.trim())
       return fail("Enter the guest's phone number or street address so repeat guests can be recognised.")
@@ -298,23 +301,25 @@ export default function CardForm({ initial, editingId, onSaved, onCancel, submit
         />
       )}
 
-      <fieldset className="panel source-panel">
-        <legend>How did this comment come in?</legend>
-        <div className="source-choice" role="radiogroup">
-          {COMMENT_SOURCES.map((s) => (
-            <label key={s.value} className={v.source === s.value ? 'selected' : ''}>
-              <input type="radio" name="source" value={s.value} checked={v.source === s.value} onChange={() => set('source', s.value)} />
-              <span className="source-label">{s.label}</span>
-              <span className="source-hint">{s.hint}</span>
-            </label>
-          ))}
-        </div>
-        {byPhone && (
-          <Field label="Guest's phone number" hint="Required for phone calls so a manager can call back.">
-            {phoneInput(!editingId)}
-          </Field>
-        )}
-      </fieldset>
+      {sources.length > 0 && (
+        <fieldset className="panel source-panel">
+          <legend>How did this comment come in?</legend>
+          <div className="source-choice" role="radiogroup">
+            {sources.map((s) => (
+              <label key={s.name} className={v.source === s.name ? 'selected' : ''}>
+                <input type="radio" name="source" value={s.name} checked={v.source === s.name} onChange={() => set('source', s.name)} />
+                <span className="source-label">{s.name}</span>
+                {s.hint && <span className="source-hint">{s.hint}</span>}
+              </label>
+            ))}
+          </div>
+          {byPhone && (
+            <Field label="Guest's phone number" hint="Required for this one so a manager can call back.">
+              {phoneInput(!editingId)}
+            </Field>
+          )}
+        </fieldset>
+      )}
 
       <div className="postcard">
         <div className="postcard-left">

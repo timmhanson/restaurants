@@ -5,7 +5,7 @@ using RestaurantFeedback.Api.Models;
 
 namespace RestaurantFeedback.Api.Tests;
 
-/// <summary>How a comment came in (SMG survey, Culvers.com, phone) and passwords set without a forced change.</summary>
+/// <summary>How a comment came in (each group's own list of ways) and passwords set without a forced change.</summary>
 [Collection(ApiCollection.Name)]
 public class SourceAndPasswordTests(ApiFactory factory)
 {
@@ -44,6 +44,65 @@ public class SourceAndPasswordTests(ApiFactory factory)
         Assert.Contains(analytics!.BySource, s => s.Label == CommentSources.Phone && s.Count >= 1);
         var csv = await owner.GetStringAsync("/api/comments/export");
         Assert.Contains("Came In Via", csv);
+    }
+
+    [Fact]
+    public async Task Each_group_chooses_its_own_ways_a_comment_comes_in()
+    {
+        var owner = await factory.LoginAsync(ApiFactory.OwnerUser, ApiFactory.OwnerPassword);
+        var me = (await owner.GetFromJsonAsync<UserDto>("/api/auth/me"))!;
+        var admin = await factory.LoginAsync(ApiFactory.SuperAdminUser, ApiFactory.SuperAdminPassword, me.GroupId);
+        var rid = (await owner.GetFromJsonAsync<List<RestaurantDto>>("/api/restaurants"))!.First().Id;
+        var before = (await admin.GetFromJsonAsync<GroupSettings>("/api/settings"))!;
+        // A group that has never chosen has the three every group began with.
+        Assert.Equal(["SMG survey", "Culvers.com Contact Us", "Phone call"], before.CommentSources.Select(x => x.Name));
+        var old = (await (await owner.PostAsJsonAsync("/api/comments", Card(rid, "SMG survey", null, "Oldway"))).Content.ReadFromJsonAsync<CommentSummary>())!;
+        try
+        {
+            // Owners do not decide it; the group's administrators do, for all its restaurants.
+            Assert.Equal(HttpStatusCode.Forbidden, (await owner.PutAsJsonAsync("/api/settings", before)).StatusCode);
+            var mine = (await admin.GetFromJsonAsync<GroupSettings>("/api/settings"))!;
+            mine.CommentSources =
+            [
+                new() { Name = "  Text message ", Hint = " The guest texted the restaurant ", NeedsPhone = true },
+                new() { Name = "At the counter" }, new() { Name = "at the COUNTER" }, new() { Name = "   " },
+            ];
+            var saved = (await (await admin.PutAsJsonAsync("/api/settings", mine)).Content.ReadFromJsonAsync<GroupSettings>())!;
+            // Tidied: trimmed, with the blank one and the repeat dropped.
+            Assert.Equal([("Text message", "The guest texted the restaurant", true), ("At the counter", null, false)], saved.CommentSources.Select(x => (x.Name, x.Hint, x.NeedsPhone)));
+
+            // New cards take the group's own ways only, and one that needs a phone number insists on it.
+            var gone = await owner.PostAsJsonAsync("/api/comments", Card(rid, "SMG survey", null, "Gone"));
+            Assert.Equal(HttpStatusCode.BadRequest, gone.StatusCode);
+            Assert.Contains("Text message, At the counter", await gone.Content.ReadAsStringAsync());
+            Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync("/api/comments", Card(rid, null, "815-555-8811", "Unsaid"))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync("/api/comments", Card(rid, "Text message", null, "Notext"))).StatusCode);
+            var counter = await owner.PostAsJsonAsync("/api/comments", Card(rid, "at the counter", null, "Counter"));
+            Assert.Equal("At the counter", (await counter.Content.ReadFromJsonAsync<CommentSummary>())!.Source);
+
+            // A card entered earlier keeps the way it came in when it is changed, or can move to one on the list.
+            var keep = await owner.PutAsJsonAsync($"/api/comments/{old.Id}", Card(rid, "SMG survey", null, "Oldway"));
+            Assert.True(keep.IsSuccessStatusCode);
+            Assert.Equal("SMG survey", (await keep.Content.ReadFromJsonAsync<CommentSummary>())!.Source);
+
+            // Reports count whatever each group calls its ways.
+            var analytics = (await owner.GetFromJsonAsync<AnalyticsDto>("/api/analytics"))!;
+            Assert.Contains(analytics.BySource, x => x.Label == "At the counter");
+            var report = (await admin.GetFromJsonAsync<SystemReport>($"/api/system/reports?groupIds={me.GroupId}"))!;
+            Assert.Contains(report.Totals.Sources, x => x.Name == "At the counter" && x.Count >= 1);
+            Assert.Contains(report.Totals.Sources, x => x.Name == "SMG survey");
+
+            // No ways at all: the question is not asked, and a card needs none.
+            mine.CommentSources = [];
+            Assert.True((await admin.PutAsJsonAsync("/api/settings", mine)).IsSuccessStatusCode);
+            var unasked = await owner.PostAsJsonAsync("/api/comments", Card(rid, null, "815-555-8812", "Unasked"));
+            Assert.Equal(HttpStatusCode.Created, unasked.StatusCode);
+            Assert.Null((await unasked.Content.ReadFromJsonAsync<CommentSummary>())!.Source);
+        }
+        finally
+        {
+            Assert.True((await admin.PutAsJsonAsync("/api/settings", before)).IsSuccessStatusCode);
+        }
     }
 
     [Fact]

@@ -349,7 +349,9 @@ public record CatalogUser(int Id, string Username, string DisplayName, string Ro
 public record SystemCatalog(List<CatalogGroup> Groups, List<CatalogRestaurant> Restaurants, List<CatalogUser> Users);
 
 /// <summary>Card and reply figures shared by the group and restaurant rows.</summary>
-public record CardStats(int Cards, int Replied, int Waiting, int WaitingOverAWeek, double? AvgDaysToReply, int Smg, int Website, int Phone, int SourceNotRecorded)
+/// <summary>How many cards came in one way. Each investment group names its own ways, so the names differ between groups.</summary>
+public record SourceCount(string Name, int Count);
+public record CardStats(int Cards, int Replied, int Waiting, int WaitingOverAWeek, double? AvgDaysToReply, List<SourceCount> Sources, int SourceNotRecorded)
 {
     /// <summary>Coupon cards printed, coupons redeemed, guests followed up with after sending, and postage bought (cents).</summary>
     public int Printed { get; init; }

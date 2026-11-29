@@ -222,8 +222,8 @@ public class SystemController(AppDbContext db, AuditService audit, CurrentUserPr
         return new CardStats(list.Count, list.Count(c => c.Responded), list.Count(c => !c.Responded),
             list.Count(c => !c.Responded && today.DayNumber - c.VisitDate.DayNumber > 7),
             replyDays.Count == 0 ? null : Math.Round(replyDays.Average(), 1),
-            list.Count(c => c.Source == CommentSources.Smg), list.Count(c => c.Source == CommentSources.Website),
-            list.Count(c => c.Source == CommentSources.Phone), list.Count(c => c.Source is null))
+            list.Where(c => c.Source is not null).GroupBy(c => c.Source!).Select(g => new SourceCount(g.Key, g.Count())).OrderByDescending(x => x.Count).ThenBy(x => x.Name).ToList(),
+            list.Count(c => c.Source is null))
         {
             Printed = list.Count(c => c.Printed), Redeemed = list.Count(c => c.Redeemed), FollowedUp = list.Count(c => c.FollowedUp),
             PostageCents = list.Sum(c => c.PostageCents),

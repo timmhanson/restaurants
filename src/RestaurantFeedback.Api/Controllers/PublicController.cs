@@ -174,7 +174,7 @@ public class PublicController(AppDbContext db, SiteOptions site, SiteMailing mai
         (row.CompletedAt, row.GroupId, row.UserId) = (DateTime.UtcNow, group.Id, user.Id);
         (row.PasswordHash, row.CodeHash, row.CodeExpiresAt) = ("", null, null);
         await db.SaveChangesAsync(ct);
-        await settings.SaveAsync(group.Id, new GroupSettings { GroupDisplayName = group.Name, CouponOffers = SelfSignUp.StartingOffers, UpdatedAt = DateTime.UtcNow, UpdatedBy = "Sign-up" });
+        await settings.SaveAsync(group.Id, new GroupSettings { GroupDisplayName = group.Name, CouponOffers = SelfSignUp.StartingOffers, CommentSources = CommentSources.Plain(), UpdatedAt = DateTime.UtcNow, UpdatedBy = "Sign-up" });
         await audit.LogRawAsync(user.Id, user.Username, user.Role, group.Id, "GroupSignedUp", "Group", group.Id, new { group.Name, administrator = user.Username });
         await audit.LogRawAsync(user.Id, user.Username, user.Role, group.Id, "Login");
 

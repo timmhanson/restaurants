@@ -38,6 +38,7 @@ public class SettingsController(IGroupSettingsStore store, AuditService audit, C
         settings.CouponOffers = Clean(settings.CouponOffers);
         settings.ReasonCategories = Clean(settings.ReasonCategories);
         settings.ReplyMethods = Clean(settings.ReplyMethods);
+        settings.CommentSources = CommentSources.Clean(settings.CommentSources);
         if (settings.ReplyMethods.Count == 0) settings.ReplyMethods = new GroupSettings().ReplyMethods;
         if (settings.ReasonCategories.Count == 0) return BadRequest(new { message = "At least one reason category is required." });
         settings.CouponValidityMonths = Math.Clamp(settings.CouponValidityMonths, 1, 24);

@@ -16,6 +16,8 @@ const METRICS: { key: Metric; label: string }[] = [
 ]
 const dollars = (cents: number) => '$' + (cents / 100).toFixed(2)
 const pct = (s: CardStats) => (s.cards ? Math.round((100 * s.replied) / s.cards) : null)
+/** "Phone call 3 · Guest survey 2": each group names its own ways a comment comes in, so they are listed, not columns. */
+const howTheyCameIn = (s: CardStats) => [...s.sources.map((x) => `${x.name} ${x.count}`), ...(s.sourceNotRecorded ? [`not recorded ${s.sourceNotRecorded}`] : [])].join(' · ')
 
 /** Card figures shared by the group and restaurant tables. */
 function cardColumns<T extends { stats: CardStats }>(): Column<T>[] {
@@ -31,9 +33,7 @@ function cardColumns<T extends { stats: CardStats }>(): Column<T>[] {
       render: (r) => (r.stats.waitingOverAWeek > 0 ? <Badge kind="danger">{r.stats.waitingOverAWeek}</Badge> : 0),
     },
     { key: 'days', label: 'Days to reply', num: true, value: (r) => r.stats.avgDaysToReply ?? null },
-    { key: 'smg', label: 'SMG', num: true, value: (r) => r.stats.smg },
-    { key: 'web', label: 'Culvers.com', num: true, value: (r) => r.stats.website },
-    { key: 'phone', label: 'Phone', num: true, value: (r) => r.stats.phone },
+    { key: 'sources', label: 'How they came in', value: (r) => howTheyCameIn(r.stats), noSort: true },
     { key: 'printed', label: 'Printed', num: true, value: (r) => r.stats.printed },
     { key: 'mailed', label: 'Mailed by PostGrid', num: true, value: (r) => r.stats.mailedByPostGrid },
     {
@@ -174,7 +174,7 @@ export default function ReportsPage() {
             <Stat value={data.activeUsers} label={`active people of ${data.users} with access`} />
             <Stat value={data.signIns} label={`sign-ins${data.failedSignIns ? ` (${data.failedSignIns} failed)` : ''}`} warn={data.failedSignIns > 0} />
             <Stat value={data.interactions.toLocaleString()} label="interactions logged" />
-            <Stat value={`${data.totals.smg} / ${data.totals.website} / ${data.totals.phone}`} label="SMG / Culvers.com / phone" />
+            <Stat value={data.totals.sources[0]?.count ?? '—'} label={data.totals.sources[0] ? `came in by “${data.totals.sources[0].name}”, the most common way${data.totals.sources.length > 1 ? ` of ${data.totals.sources.length}` : ''}` : 'no way of coming in recorded'} />
           </div>
 
           <DailyChart data={data} catalog={catalog} metric={metric} setMetric={setMetric} />

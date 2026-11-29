@@ -521,13 +521,16 @@ public class CommentsController(AppDbContext db, AuditService audit, IGroupSetti
     /// <param name="existingSource">The card's current source when editing; older cards entered without one may stay without one.</param>
     private static string? Validate(CommentRequest req, GroupSettings settings, bool isNew, string? existingSource)
     {
-        var source = CommentSources.Match(req.Source);
-        if (!string.IsNullOrWhiteSpace(req.Source) && source is null)
-            return $"How the comment came in must be one of: {string.Join(", ", CommentSources.All)}.";
-        if (source is null && (isNew || existingSource is not null))
-            return "Choose how the comment came in: SMG survey, Culvers.com Contact Us or a phone call.";
-        if (source == CommentSources.Phone && GuestMatcher.NormalizePhone(req.Phone) is null)
-            return "The comment came in by phone, so enter the guest's phone number.";
+        var source = CommentSources.Match(settings.CommentSources, req.Source);
+        var names = string.Join(", ", settings.CommentSources.Select(x => x.Name));
+        // A card keeps the way it came in even after the group has taken that way off its list.
+        var kept = source is null && existingSource is not null && existingSource.Equals(req.Source?.Trim(), StringComparison.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(req.Source) && source is null && !kept)
+            return settings.CommentSources.Count == 0 ? "This investment group does not record how a comment came in." : $"How the comment came in must be one of: {names}.";
+        if (source is null && !kept && settings.CommentSources.Count > 0 && (isNew || existingSource is not null))
+            return $"Choose how the comment came in: {names}.";
+        if (source is { NeedsPhone: true } && GuestMatcher.NormalizePhone(req.Phone) is null)
+            return $"The comment came in by \u201c{source.Name}\u201d, so enter the guest's phone number.";
         if (settings.RequirePhoneOrAddress && GuestMatcher.NormalizePhone(req.Phone) is null && GuestMatcher.NormalizeAddress(req.StreetAddress) is null)
             return "Enter the guest's phone number or street address so repeat guests can be recognised.";
         if (!settings.ReasonCategories.Contains(req.Reason, StringComparer.OrdinalIgnoreCase))
@@ -546,7 +549,7 @@ public class CommentsController(AppDbContext db, AuditService audit, IGroupSetti
         c.State = req.State?.Trim();
         c.Zip = req.Zip?.Trim();
         c.Phone = req.Phone?.Trim();
-        c.Source = CommentSources.Match(req.Source) ?? c.Source;
+        c.Source = CommentSources.Match(settings.CommentSources, req.Source)?.Name ?? c.Source;
         c.CouponOffer = req.CouponOffer?.Trim();
         c.DateIssued = req.DateIssued ?? req.VisitDate;
         c.ExpiresOn = c.DateIssued.AddMonths(settings.CouponValidityMonths);

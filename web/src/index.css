@@ -227,6 +227,9 @@ td.num, th.num { text-align: right; }
 .role-choice legend { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 .role-choice .source-choice { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .source-panel { border: 1px solid var(--line); margin: 0 0 1rem; }
+.sources-row { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(8rem, 1.4fr) auto auto; gap: 0.4rem 0.5rem; align-items: center; margin-bottom: 0.4rem; }
+.sources-row .check { margin: 0; white-space: nowrap; font-size: 0.85rem; }
+@media (max-width: 720px) { .sources-row { grid-template-columns: 1fr 1fr; padding-bottom: 0.5rem; border-bottom: 1px solid var(--line); } }
 .source-panel legend { font-weight: 600; font-size: 1.05rem; padding: 0 0.35rem; }
 .source-choice { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; margin-bottom: 0.25rem; }
 .source-choice label { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.65rem 0.8rem 0.65rem 2.2rem; border: 1px solid var(--line); border-radius: 8px;

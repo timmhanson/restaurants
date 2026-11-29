@@ -22,6 +22,12 @@ public class GroupSettings
         "Order mistake", "Missing item", "Wait time", "Food quality", "Food temperature", "Service", "Cleanliness", "Drive-thru", "Compliment", "Other"
     ];
 
+    /// <summary>
+    /// The ways a guest comment comes in, for "How did this comment come in?" on Enter Card and the analytics by
+    /// source. The group's administrators choose them. Empty: the question is not asked.
+    /// </summary>
+    public List<CommentSource> CommentSources { get; set; } = Models.CommentSources.Usual();
+
     /// <summary>How a manager can reply to a guest. Drives the "How did you reply?" choice on each comment.</summary>
     public List<string> ReplyMethods { get; set; } =
     [

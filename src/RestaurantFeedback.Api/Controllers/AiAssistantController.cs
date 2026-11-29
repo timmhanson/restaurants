@@ -95,7 +95,7 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         // An email to the guest is always drafted: it costs the group nothing extra, so it is not a choice.
-        var ask = new AiAsk(text, true, restaurant.Name, settings.ReasonCategories, CommentSources.All, AiMoods.All.Select((m, i) => (m, faces[i].Reward)).ToList(), today);
+        var ask = new AiAsk(text, true, restaurant.Name, settings.ReasonCategories, settings.CommentSources.Select(x => x.Name).ToList(), AiMoods.All.Select((m, i) => (m, faces[i].Reward)).ToList(), today);
         var entry = new AiRequest
         {
             RequestKey = key, GroupId = groupId, RestaurantId = restaurant.Id, UserId = me.Id, UserName = me.DisplayName, Level = level.Id, Model = level.Model,
@@ -125,7 +125,7 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
         {
             GuestFirstName = Kept(f.GuestFirstName, 100), GuestLastName = Kept(f.GuestLastName, 100), Phone = Kept(f.Phone, 30), Email = Kept(f.Email, 200),
             StreetAddress = Kept(f.StreetAddress, 200), City = Kept(f.City, 100), State = UsStates.Code(f.State), Zip = Kept(f.Zip, 20), VisitDate = visit,
-            Source = CommentSources.Match(f.Source), Reason = settings.ReasonCategories.FirstOrDefault(r => r.Equals(f.Reason?.Trim(), StringComparison.OrdinalIgnoreCase)),
+            Source = CommentSources.Match(settings.CommentSources, f.Source)?.Name, Reason = settings.ReasonCategories.FirstOrDefault(r => r.Equals(f.Reason?.Trim(), StringComparison.OrdinalIgnoreCase)),
             Details = Kept(f.Details, 2000), Mood = mood, MoodWhy = Kept(f.MoodWhy, 300),
             EmailSubject = Kept(f.EmailSubject, 200), EmailBody = Kept(f.EmailBody, 4000)
         };
@@ -296,7 +296,7 @@ public class SystemAiController(AppDbContext db, CurrentUserProvider users, IAiD
         {
             var level = AiLevels.Of(AiLevels.Quick);
             var answer = await drafter.AskAsync(level, new AiAsk("Pat Example called about yesterday's visit: the fries were cold and the order took twenty minutes. Calm, but disappointed.", false, "Test Restaurant",
-                ["Wait time", "Food temperature", "Other"], CommentSources.All, AiMoods.All.Select(m => (m, (string?)null)).ToList(), DateOnly.FromDateTime(DateTime.UtcNow)), ct);
+                ["Wait time", "Food temperature", "Other"], CommentSources.Plain().Select(x => x.Name).ToList(), AiMoods.All.Select(m => (m, (string?)null)).ToList(), DateOnly.FromDateTime(DateTime.UtcNow)), ct);
             result = (true, $"The assistant answered: it read the test comment as “{answer.Fields.Reason}”, face {Math.Clamp(answer.Fields.Mood, 1, 5)} of 5. The key is working. ({answer.InputTokens + answer.OutputTokens} tokens used; no group is charged for a test.)");
         }
         catch (AiException ex) { result = (false, ex.ForAdmin); }

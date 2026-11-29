@@ -216,7 +216,7 @@ public class GuestComment
     public int? PrintFeeCents { get; set; }
     public DateTime? PrintFeeAt { get; set; }
 
-    /// <summary>How the comment reached the restaurant: one of <see cref="CommentSources.All"/>. Null on cards entered before it was asked.</summary>
+    /// <summary>How the comment reached the restaurant: one of its group's own ways (GroupSettings.CommentSources) when it was entered. Null on cards entered before it was asked.</summary>
     public string? Source { get; set; }
 
     // What happened
@@ -856,17 +856,64 @@ public class AuditLog
     public string? IpAddress { get; set; }
 }
 
-/// <summary>The ways a guest comment comes in. When it came by phone, the guest's phone number is required.</summary>
+/// <summary>
+/// One way a guest comment reaches a restaurant, as the investment group names it ("Phone call", "Online survey").
+/// Each group keeps its own list in its settings (GroupSettings.CommentSources).
+/// </summary>
+public class CommentSource
+{
+    public string Name { get; set; } = "";
+    /// <summary>A few words under the name on Enter Card.</summary>
+    public string? Hint { get; set; }
+    /// <summary>The guest's phone number must be entered with it, so a manager can call back.</summary>
+    public bool NeedsPhone { get; set; }
+}
+
+/// <summary>The lists of ways a comment comes in that a group starts with, and how a card's source is checked against the group's list.</summary>
 public static class CommentSources
 {
-    public const string Smg = "SMG survey";
-    public const string Website = "Culvers.com Contact Us";
     public const string Phone = "Phone call";
-    public static readonly string[] All = [Smg, Website, Phone];
+    public const int MaxSources = 12, MaxName = 60, MaxHint = 80;
 
-    /// <summary>The canonical spelling of a source, or null when it is not one of <see cref="All"/>.</summary>
-    public static string? Match(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : All.FirstOrDefault(s => s.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase));
+    /// <summary>What every group had before the list could be changed, and what a group set up by the System Administrator still starts with.</summary>
+    public static List<CommentSource> Usual() =>
+    [
+        new() { Name = "SMG survey", Hint = "Guest survey from SMG" },
+        new() { Name = "Culvers.com Contact Us", Hint = "Contact Us form on Culvers.com" },
+        new() { Name = Phone, Hint = "The guest called the restaurant", NeedsPhone = true },
+    ];
+
+    /// <summary>What a group that signs up by itself starts with: ways any restaurant hears from its guests.</summary>
+    public static List<CommentSource> Plain() =>
+    [
+        new() { Name = Phone, Hint = "The guest called the restaurant", NeedsPhone = true },
+        new() { Name = "In person", Hint = "Told to someone at the restaurant" },
+        new() { Name = "Guest survey", Hint = "A survey the guest filled in" },
+        new() { Name = "Website or email", Hint = "A message through your website or by email" },
+        new() { Name = "Online review", Hint = "A review or a post on social media" },
+    ];
+
+    /// <summary>The group's own entry for a source, whatever its capitals; null when it is not on the group's list.</summary>
+    public static CommentSource? Match(IEnumerable<CommentSource>? sources, string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : sources?.FirstOrDefault(x => x.Name.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// The list made fit to keep: names trimmed and cut to length, blanks and repeats dropped, no more than a dozen.
+    /// An empty list is allowed: the group is then not asked how a comment came in.
+    /// </summary>
+    public static List<CommentSource> Clean(IEnumerable<CommentSource>? sources)
+    {
+        var kept = new List<CommentSource>();
+        foreach (var x in sources ?? [])
+        {
+            var name = (x.Name ?? "").Trim();
+            if (name.Length == 0 || kept.Any(k => k.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) continue;
+            var hint = (x.Hint ?? "").Trim();
+            kept.Add(new CommentSource { Name = name.Length > MaxName ? name[..MaxName] : name, Hint = hint.Length == 0 ? null : hint.Length > MaxHint ? hint[..MaxHint] : hint, NeedsPhone = x.NeedsPhone });
+            if (kept.Count == MaxSources) break;
+        }
+        return kept;
+    }
 }
 
 /// <summary>

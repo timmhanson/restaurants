@@ -5,6 +5,7 @@ import type { GroupSettings, Onboarding, RestaurantDto } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { onboardingChanged } from '../components/SetupNotice'
 import { Alert, Badge, Field, Spinner, fmtDateTime } from '../components/ui'
+import SourcesEditor from '../components/SourcesEditor'
 
 const money = (cents: number) => `$${(cents / 100).toFixed(2)}`
 type Place = { name: string; streetAddress: string; city: string; state: string; zip: string; phone: string }
@@ -459,6 +460,9 @@ function OffersStep({ settings, onSaved }: { settings: GroupSettings | null; onS
         onChange={(couponOffers) => void save({ couponOffers })} />
       <ListEditor title="Reasons a guest gets a card" hint="Used to see what goes wrong most, by restaurant." items={settings.reasonCategories} disabled={busy}
         onChange={(reasonCategories) => void save({ reasonCategories })} />
+      <h3 style={{ margin: '1rem 0 0.25rem' }}>How comments come in</h3>
+      <p className="muted small" style={{ margin: '0 0 0.5rem' }}>Whoever enters a card says which of these it was. Tick “Needs phone number” where a manager should be able to call the guest back.</p>
+      <SourcesEditor items={settings.commentSources ?? []} disabled={busy} onChange={(commentSources) => void save({ commentSources })} />
       {note && <p className="muted small">{note}</p>}
       <p className="muted small">A coupon is good for {settings.couponValidityMonths} months, and a guest is followed up {settings.followUpDays} days after their card is sent. Both can be changed on Settings.</p>
     </>

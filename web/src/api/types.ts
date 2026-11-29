@@ -419,6 +419,8 @@ export interface GroupSettings {
   accentColor: string
   couponOffers: string[]
   reasonCategories: string[]
+  /** The ways a guest comment comes in, as this group names them. Empty: Enter Card does not ask. */
+  commentSources: CommentSource[]
   couponValidityMonths: number
   duplicateWindowDays: number
   repeatGuestAlertThreshold: number
@@ -428,13 +430,12 @@ export interface GroupSettings {
   updatedBy?: string | null
 }
 
-/** How a guest comment came in. Phone calls need the guest's phone number. */
-export const COMMENT_SOURCES = [
-  { value: 'SMG survey', label: 'SMG survey', hint: 'Guest survey from SMG' },
-  { value: 'Culvers.com Contact Us', label: 'Culvers.com', hint: 'Contact Us form on Culvers.com' },
-  { value: 'Phone call', label: 'Phone call', hint: 'The guest called the restaurant' },
-] as const
-export const PHONE_SOURCE = 'Phone call'
+/** One way a guest comment comes in, on the investment group's own list. Some need the guest's phone number. */
+export interface CommentSource {
+  name: string
+  hint?: string | null
+  needsPhone: boolean
+}
 
 export interface CommentRequest {
   source?: string | null
@@ -766,9 +767,8 @@ export interface CardStats {
   waiting: number
   waitingOverAWeek: number
   avgDaysToReply?: number | null
-  smg: number
-  website: number
-  phone: number
+  /** How many cards came in each way. Each group names its own ways, so the names differ between groups. */
+  sources: { name: string; count: number }[]
   sourceNotRecorded: number
 }
 export interface GroupReportRow {

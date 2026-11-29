@@ -37,7 +37,7 @@ public class AiAssistantTests(ApiFactory factory)
         Assert.Equal(["B", "C", "D", "D", "G"], AiMoods.Rewards(settings));
 
         // The answer can only be the card's fields, with the reason from the group's own list.
-        var ask = new AiAsk(Typed, true, "Test Diner", ["Wait time", "Other"], CommentSources.All, AiMoods.All.Select(m => (m, (string?)"A")).ToList(), new DateOnly(2026, 11, 28));
+        var ask = new AiAsk(Typed, true, "Test Diner", ["Wait time", "Other"], CommentSources.Usual().Select(x => x.Name).ToList(), AiMoods.All.Select(m => (m, (string?)"A")).ToList(), new DateOnly(2026, 11, 28));
         var schema = System.Text.Json.JsonSerializer.Serialize(ClaudeDrafter.Schema(ask));
         Assert.Contains("\"enum\":[\"Wait time\",\"Other\"]", schema);
         Assert.Contains("\"additionalProperties\":false", schema);

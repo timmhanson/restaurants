@@ -45,6 +45,7 @@ const defaultSettings: GroupSettings = {
   accentColor: '#005daa',
   couponOffers: [],
   reasonCategories: [],
+      commentSources: [],
   couponValidityMonths: 3,
   duplicateWindowDays: 7,
   repeatGuestAlertThreshold: 2,
