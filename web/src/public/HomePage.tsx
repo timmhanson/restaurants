@@ -63,7 +63,7 @@ export default function HomePage() {
         <div className="mk-wrap mk-hero-grid">
           <div>
             <div className="mk-pill"><b>New</b> An assistant that fills in the card for you</div>
-            <h1>Say “the next one’s on us.” We’ll put it <em>in the mail.</em></h1>
+            <h1>Every guest deserves a <em>great comeback.</em></h1>
             <p className="mk-hero-say">
               When a guest tells you something could have been better, type what they said. Next One On Us fills in a coupon card, prints it, stamps it and mails it to them for you, then reminds you to follow up.
             </p>

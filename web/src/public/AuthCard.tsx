@@ -7,7 +7,7 @@ export default function AuthCard({ children, wide = false }: { children: ReactNo
   return (
     <div className="login-wrap">
       <div className="login-card" style={wide ? { maxWidth: 440 } : undefined}>
-        <Brand />
+        <Brand tagline />
         {children}
         <p className="muted small" style={{ margin: '1.25rem 0 0', textAlign: 'center' }}>
           <Link to="/">About Next One On Us</Link> · <Link to="/prices">Prices</Link> · <Link to="/contact">Contact us</Link>

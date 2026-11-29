@@ -55,6 +55,8 @@ pre { background: #f0f2f5; padding: 0.6rem; border-radius: 6px; overflow: auto; 
 .old-address .btn { background: #0a2540; border-color: #0a2540; color: #fff; font-weight: 700; padding: 0.6rem 1.2rem; font-size: 1rem; text-decoration: none; }
 .old-address .btn:hover { background: #0f3a66; border-color: #0f3a66; }
 .logo-mark { flex: none; display: block; }
+/* The product's short line, under its name. */
+.brand-tagline { display: block; margin-top: 1px; font-size: 0.74rem; line-height: 1.25; font-style: italic; color: var(--muted); white-space: nowrap; }
 /* Whose product it is: very small grey print that opens the company's site, without looking like something to press. */
 .brand-company, .brand-company:hover, .brand-company:visited { display: block; margin-top: 1px; font-size: 0.6rem; line-height: 1.2; letter-spacing: 0.01em; color: #8b95a5; text-decoration: none; cursor: default; white-space: nowrap; font-weight: 400; }
 .brand-context { min-width: 0; max-width: 36vw; padding-left: 1rem; border-left: 1px solid var(--line); font-size: 0.82rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

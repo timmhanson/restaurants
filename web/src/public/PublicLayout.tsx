@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { api } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-import { COMPANY, COMPANY_URL, CompanyLine, LogoMark, PRODUCT } from '../components/Brand'
+import { COMPANY, COMPANY_URL, CompanyLine, LogoMark, PRODUCT, Tagline } from '../components/Brand'
 import './public.css'
 
 export interface PublicAiLevel { name: string; says: string; priceMills: number; price: string }
@@ -95,6 +95,7 @@ export default function PublicLayout({ children, overHero = false, title }: { ch
             </Link>
             <div>
               <Link to="/" className="mk-brand-name">{PRODUCT}</Link>
+              <Tagline />
               <CompanyLine />
             </div>
           </div>
@@ -120,6 +121,7 @@ export default function PublicLayout({ children, overHero = false, title }: { ch
               <LogoMark size={30} />
               <div>
                 <div className="mk-brand-name">{PRODUCT}</div>
+                <Tagline />
                 <CompanyLine />
               </div>
             </div>

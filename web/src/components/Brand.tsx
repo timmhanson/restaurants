@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 export const PRODUCT = 'Next One On Us'
+export const TAGLINE = 'Hospitality, postmarked.'
 export const COMPANY = 'Granary Software, LLC'
 export const COMPANY_URL = 'https://granarysoftware.com'
 
@@ -30,13 +31,19 @@ export function CompanyLine() {
   )
 }
 
+/** The product's short line, under its name wherever the site introduces itself. */
+export function Tagline() {
+  return <span className="brand-tagline">{TAGLINE}</span>
+}
+
 /** The mark, the product's name and the company line. `children` adds something under them (who is signed in to what). */
-export default function Brand({ onClick, children, size }: { onClick?: () => void; children?: ReactNode; size?: number }) {
+export default function Brand({ onClick, children, size, tagline = false }: { onClick?: () => void; children?: ReactNode; size?: number; tagline?: boolean }) {
   return (
     <div className={`brand ${onClick ? '' : 'brand-static'}`} onClick={onClick}>
       <LogoMark size={size} />
       <div>
         <div className="brand-title">{PRODUCT}</div>
+        {tagline && <Tagline />}
         <CompanyLine />
         {children}
       </div>
