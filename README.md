@@ -613,6 +613,22 @@ The group sees how many it has left, never the reasons.
 Buying postage on a group's own postage account is hidden for now (`OWN_POSTAGE` in `web/src/features.ts`): cards are
 mailed for the group ("Mailed for you", listed first) or printed for a stamp by hand.
 
+## Marketing: every Culver's restaurant's address
+
+The System Administrator's menu has a **Marketing** section with **Culver's Locations** (`/marketing/culvers`,
+`api/system/marketing/culvers`, System Administrators only). "Scrape all addresses" collects the address of every
+Culver's restaurant from the "Find a Location" search on culvers.com: about 85 searches and a minute, in the
+background (`LocationScrapes`), with the count shown as it goes and a Stop button. The collecting is one file,
+`Services/CulversLocator.cs`, compiled into the site and into the console tool `tools/CulversAddresses`, so the two
+never drift apart.
+
+Ticking **Also verify each address** checks every address once with the site's address service (the one chosen on
+Connected Systems) and adds an "Address check" column. That is about 1,100 checks, which the service may charge for,
+so it is asked for and confirmed first; if the service stops answering, checking stops and the run says how far it
+got. Each run is kept in the database (`LocationScrape`, the last ten), shown in a grid that can be searched,
+filtered by state and by the check's result, and sorted, and downloaded as an Excel workbook (`SimpleXlsx`, written
+without a spreadsheet library). Starting, finishing, stopping and downloading are audited.
+
 ## System administration
 
 A System Administrator oversees the whole site, not restaurants, and has a menu of their own (dark sidebar):

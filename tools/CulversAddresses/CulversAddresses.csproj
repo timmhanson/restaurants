@@ -8,4 +8,9 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
+  <!-- The collecting is shared with the site: one file, compiled into both. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\RestaurantFeedback.Api\Services\CulversLocator.cs" Link="CulversLocator.cs" />
+  </ItemGroup>
+
 </Project>

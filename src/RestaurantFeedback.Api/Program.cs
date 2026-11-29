@@ -107,6 +107,10 @@ builder.Services.AddScoped<MailLedger>();
 // What a new investment group starts with, and each group's free uses (a trial, or given by the System Administrator).
 builder.Services.AddScoped<FreeUses>();
 builder.Services.AddScoped<NewGroups>();
+// Marketing: collecting Culver's restaurant addresses from culvers.com, one run at a time in the background.
+builder.Services.AddSingleton(config.GetSection("Marketing").Get<MarketingOptions>() ?? new MarketingOptions());
+builder.Services.AddHttpClient<CulversLocator>(c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddSingleton<LocationScrapes>();
 builder.Services.AddScoped<BillingService>();
 builder.Services.AddHostedService<BillingWorker>();
 // Copies of the database: every night, and when the System Administrator asks.

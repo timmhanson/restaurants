@@ -40,6 +40,10 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["Seed__RestaurantName"] = "Test Culver's",
             // The hourly billing round would create and send bills behind the tests' backs.
             ["PostGrid__BillingSchedule"] = "false",
+            // No pauses between searches or address checks when collecting Culver's addresses.
+            ["Marketing__ScrapeDelayMs"] = "0",
+            ["Marketing__VerifyDelayMs"] = "0",
+            ["Marketing__RetryPauseMs"] = "0",
         };
         foreach (var (k, v) in values) Environment.SetEnvironmentVariable(k, v);
     }
@@ -51,6 +55,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public FakePostGridMailer Mail { get; } = new();
     public FakePayments Payments { get; } = new();
     public FakeAiDrafter Ai { get; } = new();
+    public FakeCulversSite Culvers { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -64,6 +69,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddSingleton<IPostGridMailer>(Mail);
             services.AddSingleton<IPaymentProvider>(Payments);
             services.AddSingleton<IAiDrafter>(Ai);
+            services.AddHttpClient<CulversLocator>().ConfigurePrimaryHttpMessageHandler(() => Culvers);
         });
     }
 
@@ -338,5 +344,38 @@ public class FakeAiDrafter : IAiDrafter
             VisitDate = ask.Today.AddDays(-1).ToString("yyyy-MM-dd"), Source = "Phone call", Reason = ask.Reasons[0], Details = "The burger was cold after a long wait.",
             Mood = mood, MoodWhy = "Calm, but a real mistake.", EmailSubject = "About your visit", EmailBody = "Hello Dana,\n\nWe are sorry.\n\nThe restaurant"
         }, 2000, 500));
+    }
+}
+
+/// <summary>
+/// Stands in for culvers.com: every search returns the same two restaurants (one whose address the fake address
+/// service corrects, one it does not find), and the sitemap lists those two and one the search never returns.
+/// </summary>
+public class FakeCulversSite : HttpMessageHandler
+{
+    public int Searches { get; private set; }
+    public bool Down { get; set; }
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var url = request.RequestUri!.ToString();
+        if (Down) return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+        string body;
+        if (url.Contains("/api/locator/getLocations"))
+        {
+            Searches++;
+            body = """
+                {"data":{"meta":{"code":200},"geofences":[
+                  {"externalId":"101","description":"Culver's of Test Town","geometryCenter":{"coordinates":[-88.1,41.5]},
+                   "metadata":{"slug":"test-town","restaurantNumber":"101","street":"1 Maple Avenue","city":"Joliet","state":"IL","postalCode":"60431","openDate":"2001-05-01","isTemporarilyClosed":false}},
+                  {"externalId":"102","description":"Culver's of Nowhere","geometryCenter":{"coordinates":[-89.4,43.1]},
+                   "metadata":{"slug":"nowhere_wi","restaurantNumber":"102","street":"9 Nowhere Lane","city":"Madison","state":"WI","postalCode":"53703","openDate":"2010-09-15","isTemporarilyClosed":true}}
+                ]}}
+                """;
+        }
+        else if (url.EndsWith("/sitemap.xml"))
+            body = "<urlset><url><loc>https://www.culvers.com/restaurants/test-town</loc></url><url><loc>https://www.culvers.com/restaurants/nowhere-wi</loc></url><url><loc>https://www.culvers.com/restaurants/cfs-lab</loc></url></urlset>";
+        else return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+        return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") });
     }
 }

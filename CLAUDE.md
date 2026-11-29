@@ -17,7 +17,7 @@ See README.md for the architecture, roles and deployment.
 - **Reports for System Administrators must filter by investment group and/or restaurant.** When a feature adds
   data worth reporting on, add it to `GET /api/system/reports` and the Reports page.
 - **System Administrators oversee the site, not restaurants.** Their menu (Overview, Investment groups,
-  Restaurants, People, Requests, New Group Defaults, Reports, Billing, Activity log, Audit log, Security, Connected Systems, System status) is entirely
+  Restaurants, People, Requests, New Group Defaults, Reports, Billing, Activity log, Audit log, Marketing (Culver's Locations), Security, Connected Systems, System status) is entirely
   their own. Accounts for outside services the whole site uses are entered on Connected Systems. Never
   show them restaurant-level screens unless they chose "Impersonate" (once called "View as admin"); the one exception is a
   scanned card (`/v/…`), which shows a System Administrator any card from any group, to look at only, with an audit row. Put new site-wide features in that area

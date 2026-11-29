@@ -963,3 +963,12 @@ public record FreeUseDto(int Id, DateTime At, string Kind, int Amount, string Wh
 public record GroupFreeUsesDto(int GroupId, int AssistantLeft, int MailLeft, int MailedCardCents, List<FreeUseDto> Lines);
 /// <summary>Change: how many to give (above zero) or take back (below zero). Reason: in the System Administrator's words.</summary>
 public record FreeUseChange([Required] string Kind, int Change, [Required, MinLength(5), MaxLength(300)] string Reason, [Required, MaxLength(80)] string Key);
+
+// ---- Marketing: Culver's restaurant addresses ----
+public record CulversScrapeSummary(int Id, DateTime StartedAt, DateTime? FinishedAt, string StartedBy, string Status, int Count, int Searches,
+    bool Verify, int Verified, string? VerifiedWith, string? Note, string? Error);
+/// <summary>Rows belong to Latest. VerifyWith names the address service, which only System Administrators are told.</summary>
+public record CulversScrapesDto(Services.ScrapeProgress? Running, CulversScrapeSummary? Latest, List<Services.ScrapedLocation> Rows, List<CulversScrapeSummary> Earlier,
+    bool CanVerify, string? VerifyWith);
+/// <summary>ConfirmVerify: the System Administrator agreed to every address being checked with the address service.</summary>
+public record CulversScrapeRequest(bool Verify, bool ConfirmVerify = false);

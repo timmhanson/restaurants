@@ -63,6 +63,7 @@ export default function Layout() {
         { to: '/system-billing', label: 'Billing', show: true },
         { to: '/activity', label: 'Activity Log', show: true },
         { to: '/audit', label: 'Audit Log', show: true },
+        { to: '/marketing/culvers', label: 'Culver’s Locations', show: true, section: 'Marketing' },
         { to: '/security', label: 'Security', show: true, section: 'System' },
         { to: '/connected-systems', label: 'Connected Systems', show: true },
         { to: '/system', label: 'System Status', show: true },

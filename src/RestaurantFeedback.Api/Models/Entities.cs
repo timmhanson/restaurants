@@ -1064,3 +1064,29 @@ public static class FreeWhys
 {
     public const string Trial = "trial", Given = "given", TakenBack = "takenback", Used = "used", Returned = "returned";
 }
+
+/// <summary>
+/// One run of collecting Culver's restaurant addresses from the System Administrator's Marketing page (see
+/// Services.LocationScrapes). The rows are kept with it, so a run is in the backups and can be downloaded again.
+/// </summary>
+public class LocationScrape
+{
+    public int Id { get; set; }
+    public DateTime StartedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? FinishedAt { get; set; }
+    public string StartedBy { get; set; } = "";
+    public int? StartedByUserId { get; set; }
+    /// <summary>running, done, failed, stopped, or interrupted (the site restarted while it ran).</summary>
+    public string Status { get; set; } = "running";
+    public int Searches { get; set; }
+    public int Count { get; set; }
+    /// <summary>Each address was also checked with the site's address service, and how many were.</summary>
+    public bool Verify { get; set; }
+    public int Verified { get; set; }
+    public string? VerifiedWith { get; set; }
+    /// <summary>What the run noticed: restaurants the search may have missed, where the checking stopped.</summary>
+    public string? Note { get; set; }
+    public string? Error { get; set; }
+    /// <summary>The restaurants found, as JSON (a list of Services.ScrapedLocation).</summary>
+    public string RowsJson { get; set; } = "";
+}

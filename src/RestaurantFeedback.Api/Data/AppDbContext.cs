@@ -28,6 +28,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ContactRequest> ContactRequests => Set<ContactRequest>();
     public DbSet<SignUp> SignUps => Set<SignUp>();
     public DbSet<FreeUse> FreeUses => Set<FreeUse>();
+    public DbSet<LocationScrape> LocationScrapes => Set<LocationScrape>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
