@@ -19,7 +19,8 @@ See README.md for the architecture, roles and deployment.
 - **System Administrators oversee the site, not restaurants.** Their menu (Overview, Investment groups,
   Restaurants, People, Requests, New Group Defaults, Reports, Billing, Activity log, Audit log, Security, Connected Systems, System status) is entirely
   their own. Accounts for outside services the whole site uses are entered on Connected Systems. Never
-  show them restaurant-level screens unless they chose "Impersonate" (once called "View as admin"). Put new site-wide features in that area
+  show them restaurant-level screens unless they chose "Impersonate" (once called "View as admin"); the one exception is a
+  scanned card (`/v/…`), which shows a System Administrator any card from any group, to look at only, with an audit row. Put new site-wide features in that area
   (`SystemAdminController`, `/api/system/*`, `SuperAdmin` only) and surface anything needing action in the
   Overview's "Needs your attention" list. An item there is about the system or about restaurants according to
   where its link leads (`Attention.Scope`): give a new item the right link, and keep its numbers in the title or

@@ -511,10 +511,23 @@ public record CardQr(int CommentId, Guid CardId, string Url, string Image);
 /// <param name="Genuine">The code was issued by this site and names a card that still exists.</param>
 /// <param name="Card">The card as the site has it; null when the code is not genuine or the card is not this person's to see.</param>
 /// <param name="CanRedeem">This person may mark the coupon as redeemed, and it has not been yet.</param>
-public record CardCheck(bool Genuine, string Message, CardCheckDetails? Card, bool CanRedeem);
+public record CardCheck(bool Genuine, string Message, CardCheckDetails? Card, bool CanRedeem)
+{
+    /// <summary>Shown to a System Administrator who is not inside the card's investment group: every detail, to look at only.</summary>
+    public bool SystemView { get; init; }
+}
 /// <param name="CanOpen">This person may open the card's full record on Comments.</param>
 public record CardCheckDetails(int CommentId, Guid CardId, string Restaurant, string GuestName, string? Offer, DateOnly DateIssued, DateOnly ExpiresOn, bool Expired,
-    DateOnly? RedeemedOn, string? RedeemedByName, bool Sent, bool CanOpen);
+    DateOnly? RedeemedOn, string? RedeemedByName, bool Sent, bool CanOpen)
+{
+    /// <summary>The card's investment group, for a System Administrator.</summary>
+    public string? Group { get; init; }
+    // More about the card, for a System Administrator looking from outside its group.
+    public string? Reason { get; init; }
+    public DateOnly? VisitDate { get; init; }
+    public DateOnly? SentOn { get; init; }
+    public bool MailedForThem { get; init; }
+}
 
 // ---- How mailed cards look: the group's design and each restaurant's own ---------------------------------
 

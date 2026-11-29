@@ -8,7 +8,8 @@ import { Alert, Badge, Confirm, Spinner, fmtDate } from '../components/ui'
 /**
  * Where the QR code on a coupon card leads. Only someone signed in gets this far. It shows whether the code is
  * genuine and the card as the site has it (guest, offer, dates, whether it has been redeemed), so the card in hand
- * can be compared with the record, and lets someone with permission mark the coupon redeemed.
+ * can be compared with the record, and lets someone with permission mark the coupon redeemed. A System Administrator
+ * can check any card from any investment group, to look at only.
  */
 export default function VerifyCardPage() {
   const { code = '' } = useParams()
@@ -70,6 +71,20 @@ export default function VerifyCardPage() {
                 <dd><strong>{card.guestName}</strong></dd>
                 <dt>Restaurant</dt>
                 <dd>{card.restaurant}</dd>
+                {card.group && (
+                  <>
+                    <dt>Investment group</dt>
+                    <dd>{card.group}</dd>
+                  </>
+                )}
+                {check.systemView && (
+                  <>
+                    <dt>Visit</dt>
+                    <dd>{card.visitDate ? fmtDate(card.visitDate) : 'Not recorded'}{card.reason ? ` · ${card.reason}` : ''}</dd>
+                    <dt>Card sent</dt>
+                    <dd>{card.sentOn ? `${fmtDate(card.sentOn)}${card.mailedForThem ? ', mailed for the restaurant' : ', printed at the restaurant'}` : 'Not yet'}</dd>
+                  </>
+                )}
                 <dt>Offer</dt>
                 <dd><strong>{card.offer || 'None recorded'}</strong></dd>
                 <dt>Date issued</dt>
@@ -90,7 +105,12 @@ export default function VerifyCardPage() {
                 )}
                 {card.canOpen && <Link className="btn" to={`/comments?card=${card.commentId}`}>Open the full record</Link>}
               </div>
-              {!check.canRedeem && !card.redeemedOn && (
+              {check.systemView ? (
+                <p className="muted small" style={{ marginBottom: 0 }}>
+                  You are seeing this as a System Administrator, and the check is in the audit log. To mark it redeemed or open its full record, open {card.group ?? 'its investment group'} with
+                  Impersonate on <Link to="/groups">Investment Groups</Link>.
+                </p>
+              ) : !check.canRedeem && !card.redeemedOn && (
                 <p className="muted small" style={{ marginBottom: 0 }}>You can check cards but not mark them redeemed. A manager or owner can.</p>
               )}
             </>

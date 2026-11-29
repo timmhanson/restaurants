@@ -265,9 +265,12 @@ export interface CardQr { commentId: number; cardId: string; url: string; image:
 /** What scanning a card's QR code shows, once signed in. card is null when the code is not genuine or the card is another restaurant's. */
 export interface CardCheck {
   genuine: boolean; message: string; canRedeem: boolean
+  /** A System Administrator looking at a card from outside its investment group: every detail, to look at only. */
+  systemView?: boolean
   card?: {
     commentId: number; cardId: string; restaurant: string; guestName: string; offer?: string | null; dateIssued: string; expiresOn: string; expired: boolean
     redeemedOn?: string | null; redeemedByName?: string | null; sent: boolean; canOpen: boolean
+    group?: string | null; reason?: string | null; visitDate?: string | null; sentOn?: string | null; mailedForThem?: boolean
   } | null
 }
 

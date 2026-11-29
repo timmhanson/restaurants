@@ -457,7 +457,10 @@ code therefore cannot be made up, guessed or altered, and it shows nothing by it
 coupon card**, which makes the person sign in first and then returns to the card. Only people who work at the
 card's restaurant see it, as the site has it (guest, offer, dates, whether it was redeemed), so a card whose
 printed words were changed is caught by comparing it with the screen, and a used card or a photocopy shows as
-already redeemed. Anyone with the mark-as-sent permission can mark it redeemed from there. Every check, and every
+already redeemed. Anyone with the mark-as-sent permission can mark it redeemed from there. A System Administrator
+can check any card from any investment group without opening the group: they see the same details plus the group,
+the visit and when the card was sent, to look at only (redeeming is done at the restaurant, or after Impersonate).
+Every check, and every
 rejected code, is audited (`CardCodeChecked`, `CardCodeRejected`). If the signing secret were ever lost, cards
 printed before then would stop checking as genuine.
 

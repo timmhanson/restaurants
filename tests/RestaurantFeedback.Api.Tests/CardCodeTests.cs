@@ -84,13 +84,23 @@ public class CardCodeTests(ApiFactory factory)
             Assert.False(refused.CanRedeem);
         }
 
-        // A System Administrator overseeing the site learns it is genuine and whose it is, but not the guest or the offer.
+        // A System Administrator can check any card from any investment group, without opening the group: everything
+        // about it, to look at only, and the check is on record.
         var site = await factory.LoginAsync(ApiFactory.SuperAdminUser, ApiFactory.SuperAdminPassword);
         var elsewhere = await Check(site, code);
-        Assert.True(elsewhere.Genuine);
-        Assert.Null(elsewhere.Card);
-        Assert.DoesNotContain("Cody", elsewhere.Message);
-        Assert.DoesNotContain("Sundae", elsewhere.Message);
+        Assert.True(elsewhere.Genuine && elsewhere.SystemView);
+        Assert.False(elsewhere.CanRedeem);
+        Assert.Equal(("Cody", "Test Group", false), (elsewhere.Card!.GuestName.Split(' ')[0], elsewhere.Card.Group, elsewhere.Card.CanOpen));
+        Assert.NotNull(elsewhere.Card.VisitDate);
+        // Redeeming is for the restaurant: from outside the group it is refused.
+        Assert.False((await site.PostAsJsonAsync($"/api/comments/{first.Id}/redeem", new RedeemRequest(null, null))).IsSuccessStatusCode);
+        using (var checkScope = factory.Services.CreateScope())
+        {
+            var auditDb = checkScope.ServiceProvider.GetRequiredService<RestaurantFeedback.Api.Data.AppDbContext>();
+            Assert.Contains(auditDb.AuditLogs.Where(x => x.Action == "CardCodeChecked" && x.EntityId == first.Id.ToString()).AsEnumerable(), x => x.Details!.Contains("\"asSystemAdministrator\":true"));
+        }
+        // The people at the restaurant do not get the System Administrator's view.
+        Assert.False((await Check(owner, code)).SystemView);
 
         // Once redeemed, the same card (or a photocopy of it) shows as used and cannot be redeemed again.
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsJsonAsync($"/api/comments/{first.Id}/redeem", new RedeemRequest(null, null))).StatusCode);
