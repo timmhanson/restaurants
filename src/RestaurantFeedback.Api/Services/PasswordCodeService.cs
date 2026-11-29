@@ -19,7 +19,7 @@ public class PasswordCodeService(IEmailSender email, EmailOptions options, ILogg
     }
 
     /// <summary>Generates a new code, stores its hash on the user and emails it. Caller saves the user.</summary>
-    public async Task<DateTime> IssueAsync(AppUser user, CancellationToken ct = default)
+    public async Task<DateTime> IssueAsync(AppUser user, CancellationToken ct = default, bool forgotten = false)
     {
         if (string.IsNullOrWhiteSpace(user.Email)) throw new InvalidOperationException("No email on file.");
         var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
@@ -30,11 +30,12 @@ public class PasswordCodeService(IEmailSender email, EmailOptions options, ILogg
         user.PasswordCodeAttempts = 0;
 
         var app = options.AppName;
-        var text = $"Your {app} verification code is {code}.\n\nEnter it on the change-password screen within {Lifetime.TotalMinutes:0} minutes. " +
-                   "If you did not ask to change your password, you can ignore this email.";
+        var (screen, asked) = forgotten ? ("Forgot password screen", "reset your password") : ("change-password screen", "change your password");
+        var text = $"Your {app} verification code is {code}.\n\nEnter it on the {screen} within {Lifetime.TotalMinutes:0} minutes. " +
+                   $"If you did not ask to {asked}, you can ignore this email.";
         var html = $"<p>Your <strong>{app}</strong> verification code is:</p>" +
                    $"<p style=\"font-size:28px;letter-spacing:6px;font-family:monospace\"><strong>{code}</strong></p>" +
-                   $"<p>Enter it on the change-password screen within {Lifetime.TotalMinutes:0} minutes. If you did not ask to change your password, you can ignore this email.</p>";
+                   $"<p>Enter it on the {screen} within {Lifetime.TotalMinutes:0} minutes. If you did not ask to {asked}, you can ignore this email.</p>";
         await email.SendAsync(user.Email, $"{app}: your verification code", html, text, ct);
         log.LogInformation("Password code issued for user {UserId}", user.Id);
         return user.PasswordCodeExpiresAt.Value;

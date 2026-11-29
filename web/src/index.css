@@ -48,6 +48,11 @@ pre { background: #f0f2f5; padding: 0.6rem; border-radius: 6px; overflow: auto; 
 .brand-mark { width: 30px; height: 22px; border-radius: 5px; background: var(--accent); flex: none; position: relative; }
 .brand-mark::after { content: ''; position: absolute; left: 6px; right: 12px; top: 6px; height: 3px; background: #fff; border-radius: 2px; box-shadow: 0 6px 0 #fff; }
 .brand-title { font-weight: 700; line-height: 1.1; }
+.brand-static { cursor: default; }
+.logo-mark { flex: none; display: block; }
+/* Whose product it is: very small grey print that opens the company's site, without looking like something to press. */
+.brand-company, .brand-company:hover, .brand-company:visited { display: block; margin-top: 1px; font-size: 0.6rem; line-height: 1.2; letter-spacing: 0.01em; color: #8b95a5; text-decoration: none; cursor: default; white-space: nowrap; font-weight: 400; }
+.brand-context { min-width: 0; max-width: 36vw; padding-left: 1rem; border-left: 1px solid var(--line); font-size: 0.82rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brand-sub { font-size: 0.78rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
 .user-menu { margin-left: auto; display: flex; align-items: center; gap: 0.5rem; }
 .user-name { font-size: 0.9rem; white-space: nowrap; }
@@ -252,6 +257,10 @@ td.num, th.num { text-align: right; }
 .login-card { background: var(--surface); border-radius: 14px; padding: 2rem; width: 100%; max-width: 380px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); }
 .login-card h1 { margin-bottom: 0.25rem; }
 .login-card .brand { margin-bottom: 1.25rem; cursor: default; }
+.login-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 1rem; margin-top: 1rem; font-size: 0.9rem; }
+.login-links a { text-decoration: none; }
+.login-links a:hover { text-decoration: underline; }
+.login-card .code-input { font-size: 1.6rem; letter-spacing: 0.4em; text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .login-card form { display: grid; gap: 0.9rem; }
 .login-card .btn { justify-content: center; }
 
@@ -308,7 +317,7 @@ details.audit-details summary { cursor: pointer; color: var(--accent); font-size
   .stat-grid .stat-value { font-size: 1.35rem; }
   .form-row { grid-template-columns: 1fr; }
   .topbar { gap: 0.5rem; padding: 0 0.6rem; }
-  .brand-sub { display: none; }
+  .brand-sub, .brand-context { display: none; }
   .user-menu { gap: 0.3rem; }
   .user-menu .btn { padding: 0.3rem 0.5rem; font-size: 0.78rem; }
   .postcard { padding: 1rem; }

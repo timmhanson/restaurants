@@ -12,7 +12,7 @@ public class EmailOptions
     public string? Endpoint { get; set; }
     /// <summary>Verified sender, e.g. DoNotReply@xxxx.azurecomm.net</summary>
     public string Sender { get; set; } = "";
-    public string AppName { get; set; } = "Guest Feedback";
+    public string AppName { get; set; } = "Next One On Us";
 }
 
 public interface IEmailSender

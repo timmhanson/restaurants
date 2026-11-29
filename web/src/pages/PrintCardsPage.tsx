@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthContext'
 import { AddressBadge } from '../components/AddressCheckNote'
 import PostcardFace, { PostageLabel, hasMailingAddress } from '../components/PostcardFace'
 import { Alert, Badge, Confirm, Spinner } from '../components/ui'
+import { OWN_POSTAGE } from '../features'
 
 const money = (cents: number) => `$${(cents / 100).toFixed(2)}`
 
@@ -49,7 +50,7 @@ export default function PrintCardsPage() {
         // Keep the order the cards were picked in.
         setCards([...list.items].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)))
         setConfig(cfg)
-        if (!cfg.canBuyPostage) setPostage('stamp')
+        if (!OWN_POSTAGE || !cfg.canBuyPostage) setPostage('stamp')
       })
       .catch((e) => {
         setError((e as Error).message)
@@ -146,6 +147,13 @@ export default function PrintCardsPage() {
               <fieldset className="role-choice">
                 <legend>Postage</legend>
                 <div className="source-choice" role="radiogroup">
+                  {/* Nothing is printed here for this one: choosing it goes to the screen that shows both sides and sends the cards. */}
+                  <label style={config?.canMail ? undefined : { opacity: 0.6 }}>
+                    <input type="radio" name="postage" checked={false} disabled={!config?.canMail} aria-label="Mailed for you"
+                      onChange={() => nav(`/mail-cards?ids=${ids.join(',')}`)} />
+                    <span className="source-label">Mailed for you</span>
+                    <span className="source-hint">{mailedForYouHint(config, isGroupWide)}</span>
+                  </label>
                   <label className={postage === 'stamp' ? 'selected' : ''}>
                     <input type="radio" name="postage" checked={postage === 'stamp'} onChange={() => setPostage('stamp')} />
                     <span className="source-label">Stamps by hand</span>
@@ -156,6 +164,7 @@ export default function PrintCardsPage() {
                         : 'Nothing is charged.'}
                     </span>
                   </label>
+                  {OWN_POSTAGE && (
                   <label className={postage === 'bought' ? 'selected' : ''} style={config?.canBuyPostage ? undefined : { opacity: 0.6 }}>
                     <input type="radio" name="postage" checked={postage === 'bought'} disabled={!config?.canBuyPostage} onChange={() => setPostage('bought')} />
                     <span className="source-label">Buy and print postage</span>
@@ -167,13 +176,7 @@ export default function PrintCardsPage() {
                           : 'You need the "buy postage" permission. Ask an owner or administrator.'}
                     </span>
                   </label>
-                  {/* Nothing is printed here for this one: choosing it goes to the screen that shows both sides and sends the cards. */}
-                  <label style={config?.canMail ? undefined : { opacity: 0.6 }}>
-                    <input type="radio" name="postage" checked={false} disabled={!config?.canMail} aria-label="Mailed for you"
-                      onChange={() => nav(`/mail-cards?ids=${ids.join(',')}`)} />
-                    <span className="source-label">Mailed for you</span>
-                    <span className="source-hint">{mailedForYouHint(config, isGroupWide)}</span>
-                  </label>
+                  )}
                 </div>
               </fieldset>
               {cards.length > mailable.length && (

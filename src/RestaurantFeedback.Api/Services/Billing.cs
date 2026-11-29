@@ -49,7 +49,7 @@ public class BillingSettings
     /// </summary>
     public string MailMode { get; set; } = MailChoices.Each;
     /// <summary>Who the bills are from.</summary>
-    public string BusinessName { get; set; } = "Guest Feedback";
+    public string BusinessName { get; set; } = "Next One On Us";
     public string? BusinessEmail { get; set; }
     public string? Street { get; set; }
     public string? City { get; set; }
@@ -70,7 +70,7 @@ public class BillingSettings
         CardFeePercent = Math.Clamp(Math.Round(CardFeePercent, 2), 0m, 10m);
         BankFeePercent = Math.Clamp(Math.Round(BankFeePercent, 2), 0m, 10m);
         MailMode = MailMode is MailChoices.Live or MailChoices.Test ? MailMode : MailChoices.Each;
-        BusinessName = string.IsNullOrWhiteSpace(BusinessName) ? "Guest Feedback" : Short(BusinessName, 120)!;
+        BusinessName = string.IsNullOrWhiteSpace(BusinessName) ? "Next One On Us" : Short(BusinessName, 120)!;
         BusinessEmail = Short(BusinessEmail, 200);
         Street = Short(Street, 200); City = Short(City, 100); State = Short(State, 20); Zip = Short(Zip, 20);
         PayInstructions = Short(PayInstructions, 600);

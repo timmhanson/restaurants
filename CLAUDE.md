@@ -17,7 +17,7 @@ See README.md for the architecture, roles and deployment.
 - **Reports for System Administrators must filter by investment group and/or restaurant.** When a feature adds
   data worth reporting on, add it to `GET /api/system/reports` and the Reports page.
 - **System Administrators oversee the site, not restaurants.** Their menu (Overview, Investment groups,
-  Restaurants, People, Reports, Billing, Activity log, Audit log, Security, Connected Systems, System status) is entirely
+  Restaurants, People, Requests, Reports, Billing, Activity log, Audit log, Security, Connected Systems, System status) is entirely
   their own. Accounts for outside services the whole site uses are entered on Connected Systems. Never
   show them restaurant-level screens unless they chose "Impersonate" (once called "View as admin"). Put new site-wide features in that area
   (`SystemAdminController`, `/api/system/*`, `SuperAdmin` only) and surface anything needing action in the
@@ -93,6 +93,18 @@ See README.md for the architecture, roles and deployment.
 - **Every attempt to send a card goes into its history** (`SendHistory.AddAsync`, table `CardSend`) with the address
   it used; rows are added, never rewritten. Anything that sends, resends, cancels or checks a card keeps that
   history in step, and billing counts every send that really went (`MailLedger.BilledEarlierSends`).
+- **The public side is for strangers.** Pages under `web/src/public` and `api/public/*` (and `api/auth/forgot`,
+  `api/auth/reset`) are open to anyone, so each is limited per visitor (`PublicGuard`) and per day, never says whether a
+  login or an email address exists, and keeps what was typed only on its own row (`ContactRequest`, `SignUp`): not in the
+  audit or interaction logs. Only System Administrators read Contact requests and sign-ups (`/requests`). Public pages say
+  one price per card, read from `GET /api/public/site`, and never name the companies the site uses. Pictures of the site
+  on them use made-up guests only. A feature worth advertising gets a line on the home page; a new charge gets a line on
+  Prices.
+- **Nothing is created until an emailed code proves the address.** Self sign-up holds the request (`SignUp`) and makes
+  the group and its administrator only after the 6-digit code; mailing and the assistant stay off for that group until
+  the System Administrator switches them on. Codes are stored as hashes, last ten minutes and five tries.
+- **The name is "Next One On Us"**, with "A Granary Software, LLC company" under it (`Brand.tsx`): use the component,
+  never a hand-written title.
 - **Caching:** API responses and pages are `no-store`; only `/assets/*` is cached. Keep it that way so users
   always get the live version.
 - **Secrets:** this repo is public. Never commit passwords, connection strings or keys. Use

@@ -903,3 +903,28 @@ public record SiteMailStatementRow(int GroupId, string Group, int RestaurantId, 
     public int PrintedCards { get; init; }
 }
 public record SiteMailStatement(string Month, List<string> Months, List<SiteMailStatementRow> Rows, int Cards, int CostCents, int FeeCents, int TotalCents);
+
+// ---- The public side of the site: prices, Contact Us, creating an account, a forgotten password ----
+public record PublicAiLevel(string Name, string Says, int PriceMills, string Price);
+/// <summary>What a group is charged, as the site is set now. One price per card: never the split behind it.</summary>
+public record PublicPrices(int MailedCents, int PrintCents, List<PublicAiLevel> Assistant, int AssistantMonthlyLimitCents, int DesignTries, decimal CardFeePercent, decimal BankFeePercent);
+public record PublicSiteDto(string Name, string Company, string CompanyUrl, string ContactEmail, bool SignUpOpen, PublicPrices Prices);
+/// <summary>Website is a field nobody sees on the page: only a robot fills it in.</summary>
+public record ContactRequestIn([Required, MaxLength(120)] string Name, [Required, MaxLength(200)] string Email, [MaxLength(160)] string? Company, [MaxLength(40)] string? Phone,
+    [MaxLength(20)] string? Restaurants, [MaxLength(40)] string? Topic, [Required, MaxLength(4000)] string Message, [MaxLength(200)] string? Website = null);
+public record SignUpStart([Required, MaxLength(120)] string Name, [Required, MaxLength(100)] string Email, [Required, MaxLength(120)] string Company,
+    [Required, MinLength(8), MaxLength(200)] string Password, [MaxLength(200)] string? Website = null);
+public record SignUpStarted(string Token, string EmailMasked, DateTime ExpiresAt, int ResendAfterSeconds);
+public record SignUpVerify([Required, MaxLength(100)] string Token, [Required, RegularExpression(@"^\d{6}$")] string Code);
+public record SignUpResend([Required, MaxLength(100)] string Token);
+public record ForgotPasswordRequest([Required, MaxLength(200)] string Login);
+public record ResetPasswordRequest([Required, MaxLength(200)] string Login, [Required, RegularExpression(@"^\d{6}$")] string Code, [Required, MinLength(8), MaxLength(200)] string NewPassword);
+
+// ---- The System Administrator's Requests page ----
+public record ContactRequestDto(int Id, DateTime At, string Name, string Email, string? Company, string? Phone, string? Restaurants, string? Topic, string Message,
+    string Status, DateTime? HandledAt, string? HandledBy, string? Note, bool Emailed, string? EmailError);
+/// <summary>Status: "finished" (the group exists), "waiting" (the code has not been entered yet) or "left" (they never entered it).</summary>
+public record SignUpDto(int Id, DateTime At, string Email, string DisplayName, string GroupName, string Status, DateTime? CompletedAt, int? GroupId);
+public record RequestsDto(List<ContactRequestDto> Contact, List<SignUpDto> SignUps, int Waiting, bool SignUpSwitchedOn, bool SignUpOpen, bool EmailWorks, string SalesEmail);
+public record ContactRequestUpdate(bool Handled, [MaxLength(2000)] string? Note);
+public record SignUpSwitch(bool On);

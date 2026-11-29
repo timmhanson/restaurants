@@ -25,10 +25,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<AttentionDismissal> AttentionDismissals => Set<AttentionDismissal>();
     public DbSet<GroupOnboarding> GroupOnboardings => Set<GroupOnboarding>();
     public DbSet<BackupRecord> BackupRecords => Set<BackupRecord>();
+    public DbSet<ContactRequest> ContactRequests => Set<ContactRequest>();
+    public DbSet<SignUp> SignUps => Set<SignUp>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<AppUser>().HasIndex(u => u.Username).IsUnique();
+        b.Entity<SignUp>().HasIndex(x => x.Token).IsUnique();
+        b.Entity<SignUp>().HasIndex(x => x.Email);
+        b.Entity<ContactRequest>().HasIndex(x => x.Status);
         b.Entity<AppUser>().Property(u => u.Username).HasMaxLength(100);
         b.Entity<AppUser>().Property(u => u.DisplayName).HasMaxLength(200);
 

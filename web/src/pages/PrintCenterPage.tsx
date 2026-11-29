@@ -7,6 +7,7 @@ import { AddressBadge } from '../components/AddressCheckNote'
 import { hasMailingAddress } from '../components/PostcardFace'
 import { MailStatusBadge } from './MailCardsPage'
 import { Alert, Badge, Empty, Field, Spinner, daysAgo, fmtDate, today } from '../components/ui'
+import { OWN_POSTAGE } from '../features'
 
 type Which = 'not-sent' | 'date' | 'range'
 type DateKind = 'entered' | 'visit'
@@ -36,7 +37,7 @@ export function mailedForYouHint(config: PrintConfig | null, isGroupWide: boolea
                             ? isGroupWide
                               ? `Switched on for your group. ${config.mailCreditCents > 0 ? `Your credit ($${(config.mailCreditCents / 100).toFixed(2)}) does not cover a card, so save` : 'Save'} a payment method on Billing to ${config.mailCreditCents > 0 ? 'keep' : 'start'} using it. Until then, print the cards here.`
                               : 'Switched on for your group, but your Investment Group Administrator needs to save a payment method on Billing first.'
-                            : 'You need the "buy postage" permission to use this. Ask an owner or administrator.'
+                            : 'You need the permission to have cards mailed. Ask an owner or administrator.'
   )
 }
 
@@ -198,6 +199,13 @@ export default function PrintCenterPage() {
         <fieldset className="role-choice">
           <legend>How the cards go out</legend>
           <div className="source-choice" role="radiogroup">
+            <label className={postage === 'mail' ? 'selected' : ''} style={config?.canMail ? undefined : { opacity: 0.6 }}>
+              <input type="radio" name="postage" checked={postage === 'mail'} disabled={!config?.canMail} onChange={() => pick('mail')} />
+              <span className="source-label">Mailed for you</span>
+              <span className="source-hint">
+                {mailedForYouHint(config, isGroupWide)}
+              </span>
+            </label>
             <label className={postage === 'stamp' ? 'selected' : ''}>
               <input type="radio" name="postage" checked={postage === 'stamp'} onChange={() => pick('stamp')} />
               <span className="source-label">Stamps by hand</span>
@@ -208,6 +216,7 @@ export default function PrintCenterPage() {
                   : 'Nothing is charged.'}
               </span>
             </label>
+            {OWN_POSTAGE && (
             <label className={postage === 'bought' ? 'selected' : ''} style={config?.canBuyPostage ? undefined : { opacity: 0.6 }}>
               <input type="radio" name="postage" checked={postage === 'bought'} disabled={!config?.canBuyPostage} onChange={() => pick('bought')} />
               <span className="source-label">Buy and print postage</span>
@@ -219,13 +228,7 @@ export default function PrintCenterPage() {
                     : 'You need the "buy postage" permission. Ask an owner or administrator.'}
               </span>
             </label>
-            <label className={postage === 'mail' ? 'selected' : ''} style={config?.canMail ? undefined : { opacity: 0.6 }}>
-              <input type="radio" name="postage" checked={postage === 'mail'} disabled={!config?.canMail} onChange={() => pick('mail')} />
-              <span className="source-label">Mailed for you</span>
-              <span className="source-hint">
-                {mailedForYouHint(config, isGroupWide)}
-              </span>
-            </label>
+            )}
           </div>
         </fieldset>
         {postage !== 'mail' && (

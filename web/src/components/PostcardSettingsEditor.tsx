@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import type { GroupSettings, PostcardFieldKey, PostcardSettings } from '../api/types'
 import PostcardFace, { FIELD_LABELS, type CardContent } from './PostcardFace'
 import { Field, addMonths, today } from './ui'
+import { OWN_POSTAGE } from '../features'
 
 export function sampleCard(settings: Pick<GroupSettings, 'couponOffers' | 'couponValidityMonths'>): CardContent {
   return {
@@ -94,6 +95,8 @@ export default function PostcardSettingsEditor({ settings, onChange, dirty }: { 
         {dirty ? 'Saving your change…' : <Link to="/print-test">Print a test card</Link>}
       </p>
 
+      {OWN_POSTAGE && (
+        <>
       <h3 style={{ marginTop: '1rem' }}>Postage</h3>
       <label className="check">
         <input type="checkbox" checked={p.allowBoughtPostage} onChange={(e) => set('allowBoughtPostage', e.target.checked)} />
@@ -102,6 +105,8 @@ export default function PostcardSettingsEditor({ settings, onChange, dirty }: { 
           under Postage account below). Stamps by hand always work.</span>
         </span>
       </label>
+        </>
+      )}
     </div>
   )
 }

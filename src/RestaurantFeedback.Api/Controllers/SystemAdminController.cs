@@ -121,6 +121,14 @@ public class SystemAdminController(AppDbContext db, AppInfo app, IWebHostEnviron
             if (dueFollowUps > 0)
                 attention.Add(new("info", $"{dueFollowUps} guest{(dueFollowUps == 1 ? " is" : "s are")} due a follow-up at {g.Name}", "Their coupon cards were sent and nobody has checked they arrived. The group's managers and owners see a reminder.", $"/reports?groupIds={g.Id}"));
         }
+        var contactWaiting = await db.ContactRequests.CountAsync(c => c.Status == SelfSignUp.New);
+        if (contactWaiting > 0)
+            attention.Add(new("medium", $"{contactWaiting} contact request{(contactWaiting == 1 ? " is" : "s are")} waiting", "Sent from the public Contact Us page. Mark each one handled once you have answered it.", "/requests"));
+        var signedUpSince = now.AddDays(-14);
+        var signedUp = await db.SignUps.Where(s => s.CompletedAt >= signedUpSince).OrderByDescending(s => s.CompletedAt).Select(s => s.GroupName).ToListAsync();
+        if (signedUp.Count > 0)
+            attention.Add(new("info", $"{signedUp.Count} group{(signedUp.Count == 1 ? "" : "s")} signed up by {(signedUp.Count == 1 ? "itself" : "themselves")} in the last 14 days",
+                $"{string.Join(", ", signedUp.Take(5))}{(signedUp.Count > 5 ? " and more" : "")}. Having cards mailed and the assistant stay off for a new group until you switch them on: Edit the group.", "/groups"));
         var never = people.Count(u => u.IsActive && u.LastLoginAt == null && u.CreatedAt < now.AddDays(-2));
         if (never > 0)
             attention.Add(new("medium", $"{never} {(never == 1 ? "person has" : "people have")} never signed in", "Their accounts were created more than two days ago.", "/people?status=never"));
@@ -298,7 +306,7 @@ public class SystemAdminController(AppDbContext db, AppInfo app, IWebHostEnviron
         if (mail is LoggingEmailSender) return BadRequest(new { message = "No email service is set up, so nothing can be sent." });
         try
         {
-            await mail.SendAsync(to, "Guest Feedback test email", "<p>This is a test from Guest Feedback. Email is working.</p>", "This is a test from Guest Feedback. Email is working.", ct);
+            await mail.SendAsync(to, "Next One On Us test email", "<p>This is a test from Next One On Us. Email is working.</p>", "This is a test from Next One On Us. Email is working.", ct);
         }
         catch (Exception ex)
         {

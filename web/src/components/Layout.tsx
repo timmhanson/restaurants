@@ -1,10 +1,25 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { api } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { roleTitle } from '../auth/roles'
 import { track } from '../api/tracker'
+import Brand from './Brand'
 import FollowUpNotice, { useFollowUpSummary } from './FollowUpNotice'
 import SetupNotice, { useOnboarding } from './SetupNotice'
+
+/** How many Contact Us requests are waiting, for the System Administrator's menu. Asked again when one is handled. */
+function useRequestsWaiting(on: boolean) {
+  const [n, setN] = useState<number | undefined>(undefined)
+  useEffect(() => {
+    if (!on) return setN(undefined)
+    const load = () => api.get<{ waiting: number }>('/system/requests/count').then((r) => setN(r.waiting)).catch(() => undefined)
+    void load()
+    window.addEventListener('gf:requests', load)
+    return () => window.removeEventListener('gf:requests', load)
+  }, [on])
+  return n
+}
 
 export default function Layout() {
   const { user, logout, has, isAdmin, isSuperAdmin, isGroupWide, isTeamMember, groups, groupId, settings, restaurants, viewingAs, overseeing, exitGroup, contextLoaded } = useAuth()
@@ -35,12 +50,14 @@ export default function Layout() {
   const waiting = useFollowUpSummary()
   // A new group's administrators are welcomed and walked through set-up; it stays in their menu until it is finished.
   const setUp = useOnboarding()
+  const requestsWaiting = useRequestsWaiting(overseeing)
   const links: { to: string; label: string; show: boolean; section?: string; count?: number }[] = overseeing
     ? [
         { to: '/overview', label: 'Overview', show: true, section: 'Oversee' },
         { to: '/groups', label: 'Investment Groups', show: true },
         { to: '/all-restaurants', label: 'Restaurants', show: true },
         { to: '/people', label: 'People', show: true },
+        { to: '/requests', label: 'Requests', show: true, count: requestsWaiting },
         { to: '/reports', label: 'Reports', show: true, section: 'Insight' },
         { to: '/system-billing', label: 'Billing', show: true },
         { to: '/activity', label: 'Activity Log', show: true },
@@ -96,13 +113,8 @@ export default function Layout() {
         <button type="button" className="btn-icon nav-toggle" aria-label="Menu" onClick={() => setOpen((o) => !o)}>
           ☰
         </button>
-        <div className="brand" onClick={() => nav(overseeing ? '/overview' : '/enter')}>
-          <span className="brand-mark" />
-          <div>
-            <div className="brand-title">Guest Feedback</div>
-            <div className="brand-sub">{context || (contextLoaded ? 'No restaurant assigned' : 'Loading…')}</div>
-          </div>
-        </div>
+        <Brand onClick={() => nav(overseeing ? '/overview' : '/enter')} />
+        <div className="brand-context">{context || (contextLoaded ? 'No restaurant assigned' : 'Loading…')}</div>
         <div className="user-menu">
           <span className="user-name">
             {user.displayName} <small>({viewingAs ? 'System Administrator, viewing as Investment Group Administrator' : user.alsoOwner ? user.roleTitle : roleTitle(user.role)})</small>

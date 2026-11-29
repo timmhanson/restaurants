@@ -70,6 +70,8 @@ if (!string.IsNullOrWhiteSpace(email.ConnectionString) || !string.IsNullOrWhiteS
 else
     builder.Services.AddSingleton<IEmailSender, LoggingEmailSender>();
 builder.Services.AddScoped<PasswordCodeService>();
+// The public side: the site's name, where Contact Us requests are emailed, and how much one visitor may do.
+builder.Services.AddSingleton(config.GetSection("Site").Get<SiteOptions>() ?? new SiteOptions());
 
 // ---- Checking guest addresses with USPS (optional; cards always save without it) ----
 var usps = config.GetSection("Usps").Get<UspsOptions>() ?? new UspsOptions();
@@ -196,7 +198,7 @@ app.MapControllers();
 app.MapHealthChecks("/api/health");
 app.MapGet("/api/info", (IGroupSettingsStore store, IEmailSender mail, IWebHostEnvironment env) => new
 {
-    name = "Restaurant Guest Feedback API",
+    name = "Next One On Us API",
     environment = env.EnvironmentName,
     settingsStore = store.Description,
     email = mail.Description,

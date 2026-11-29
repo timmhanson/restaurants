@@ -93,7 +93,7 @@ public static class PermissionPolicy
         ManagerPermission.ExportComments => "Download comments as CSV",
         ManagerPermission.ViewAudit => "View the audit log for their restaurants",
         ManagerPermission.ManageTeamLogin => "Create and reset the shared team login",
-        ManagerPermission.BuyPostage => "Spend money: buy postage and have cards mailed",
+        ManagerPermission.BuyPostage => "Spend money: have cards mailed",
         ManagerPermission.SetFollowUpDays => "Set how many days after a card is sent the guest is followed up with",
         ManagerPermission.ManageStaff => "Add, change, reset and suspend managers and team logins, and assign them to restaurants",
         ManagerPermission.SetPermissions => "Choose what each manager may do",

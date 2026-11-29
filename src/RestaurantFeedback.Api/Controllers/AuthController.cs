@@ -12,7 +12,8 @@ namespace RestaurantFeedback.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]
-public class AuthController(AppDbContext db, TokenService tokens, IPasswordHasher<AppUser> hasher, AuditService audit, PasswordCodeService codes) : ControllerBase
+public class AuthController(AppDbContext db, TokenService tokens, IPasswordHasher<AppUser> hasher, AuditService audit, PasswordCodeService codes,
+    Microsoft.Extensions.Caching.Memory.IMemoryCache cache, SiteOptions site, IEmailSender mail, EmailOptions emailOptions, IWebHostEnvironment env) : ControllerBase
 {
     [HttpPost("login")]
     [AllowAnonymous]
@@ -100,5 +101,87 @@ public class AuthController(AppDbContext db, TokenService tokens, IPasswordHashe
         await audit.LogAsync(cu, "ChangePassword", "User", user.Id);
         var (token, expires) = tokens.Create(user, user.UserRestaurants.Select(x => x.RestaurantId));
         return new LoginResponse(token, expires, UserDto.From(user), false);
+    }
+
+    /// <summary>
+    /// A forgotten password, step 1: emails a 6-digit code to the address on the account. The answer is the same
+    /// whether or not the account exists or has an email, so nobody can find out who has a login here.
+    /// </summary>
+    [HttpPost("forgot")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Forgot(ForgotPasswordRequest req, CancellationToken ct)
+    {
+        if (!PublicGuard.Allow(cache, $"forgot:{PublicGuard.ClientIp(HttpContext)}", site.ForgotPerQuarterHour, TimeSpan.FromMinutes(15)))
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { message = "Too many tries in a short time. Please wait a while and try again." });
+        var same = Ok(new { message = "If that login has an email address on file, a 6-digit code is on its way to it.", resendAfterSeconds = (int)PasswordCodeService.ResendCooldown.TotalSeconds });
+        if (!SelfSignUp.CanEmail(mail, env)) return same;
+        var login = req.Login.Trim().ToLowerInvariant();
+        var (user, shared) = await ForReset(login, false, ct);
+        if (user is null)
+        {
+            // One address on several logins: say which, to the address itself, so the person can name the one they mean.
+            if (shared.Count > 1 && PublicGuard.Allow(cache, $"forgot-shared:{login}", 1, PasswordCodeService.ResendCooldown))
+                try
+                {
+                    var names = string.Join(", ", shared.Select(u => u.Username));
+                    await mail.SendAsync(login, $"{emailOptions.AppName}: which login?",
+                        $"<p>Somebody asked to reset a password for this email address, which is on more than one {System.Net.WebUtility.HtmlEncode(emailOptions.AppName)} login:</p><p><strong>{System.Net.WebUtility.HtmlEncode(names)}</strong></p><p>On the Forgot password screen, enter the username you mean in place of the email address. If this was not you, you can ignore this email.</p>",
+                        $"Somebody asked to reset a password for this email address, which is on more than one {emailOptions.AppName} login: {names}.\n\nOn the Forgot password screen, enter the username you mean in place of the email address. If this was not you, you can ignore this email.", ct);
+                }
+                catch (Exception) { /* Nothing to tell the visitor either way. */ }
+            return same;
+        }
+        if (string.IsNullOrWhiteSpace(user.Email) || codes.SecondsUntilResend(user) > 0) return same;
+        try { await codes.IssueAsync(user, ct, forgotten: true); }
+        catch (Exception ex) when (ex is not InvalidOperationException)
+        {
+            await audit.LogRawAsync(user.Id, user.Username, user.Role, user.GroupId, "PasswordCodeEmailFailed", "User", user.Id, new { error = ex.GetType().Name });
+            return same;
+        }
+        await db.SaveChangesAsync(ct);
+        await audit.LogRawAsync(user.Id, user.Username, user.Role, user.GroupId, "PasswordResetCodeSent", "User", user.Id, new { email = AcsEmailSender.Mask(user.Email) });
+        return same;
+    }
+
+    /// <summary>A forgotten password, step 2: the emailed code and a new password. Signs the person in.</summary>
+    [HttpPost("reset")]
+    [AllowAnonymous]
+    public async Task<ActionResult<LoginResponse>> Reset(ResetPasswordRequest req, CancellationToken ct)
+    {
+        if (!PublicGuard.Allow(cache, $"code:{PublicGuard.ClientIp(HttpContext)}", site.CodeTriesPerHour, TimeSpan.FromHours(1)))
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { message = "Too many tries in a short time. Please wait a while and try again." });
+        // One answer for every way it can fail, so it does not say whether the login exists.
+        var wrong = BadRequest(new { message = "That code is not correct, or it has expired. Check it, or ask for a new one." });
+        var (user, _) = await ForReset(req.Login.Trim().ToLowerInvariant(), true, ct);
+        if (user is null) return wrong;
+        var (ok, reason) = codes.Verify(user, req.Code);
+        if (!ok)
+        {
+            await db.SaveChangesAsync(ct); // the count of tries
+            await audit.LogRawAsync(user.Id, user.Username, user.Role, user.GroupId, "PasswordCodeRejected", "User", user.Id, new { reason });
+            return wrong;
+        }
+        user.PasswordHash = hasher.HashPassword(user, req.NewPassword);
+        user.MustChangePassword = false;
+        user.LastLoginAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        await audit.LogRawAsync(user.Id, user.Username, user.Role, user.GroupId, "PasswordResetByEmail", "User", user.Id);
+        await audit.LogRawAsync(user.Id, user.Username, user.Role, user.GroupId, "Login");
+        var (token, expires) = tokens.Create(user, user.UserRestaurants.Select(x => x.RestaurantId));
+        return new LoginResponse(token, expires, UserDto.From(user), false);
+    }
+
+    /// <summary>
+    /// The account a forgotten password is for: the username, or else the one login with that email address. Shared
+    /// team logins are reset by a manager, never by email. Also returns the logins when an address is on several.
+    /// </summary>
+    private async Task<(AppUser? user, List<AppUser> shared)> ForReset(string login, bool forSignIn, CancellationToken ct)
+    {
+        var q = db.Users.Include(u => u.Group).Where(u => u.IsActive && u.Role != UserRole.TeamMember && (u.Group == null || u.Group.IsActive));
+        if (forSignIn) q = q.Include(u => u.UserRestaurants);
+        var byName = await q.FirstOrDefaultAsync(u => u.Username == login, ct);
+        if (byName is not null) return (byName, []);
+        var byEmail = await q.Where(u => u.Email != null && u.Email.ToLower() == login).Take(10).ToListAsync(ct);
+        return (byEmail.Count == 1 ? byEmail[0] : null, byEmail);
     }
 }

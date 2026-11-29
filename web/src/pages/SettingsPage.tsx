@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import type { GroupSettings } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import PostageAccountPanel from '../components/PostageAccountPanel'
+import { OWN_POSTAGE } from '../features'
 import PostcardSettingsEditor from '../components/PostcardSettingsEditor'
 import { Alert, Field, Spinner, fmtDateTime } from '../components/ui'
 
@@ -166,11 +167,7 @@ export default function SettingsPage() {
           />
         </form>
       )}
-      {s && (
-        <>
-          <PostageAccountPanel />
-        </>
-      )}
+      {s && OWN_POSTAGE && <PostageAccountPanel />}
     </>
   )
 }

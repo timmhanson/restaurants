@@ -925,3 +925,57 @@ public class SiteSetting
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public string? UpdatedBy { get; set; }
 }
+
+/// <summary>
+/// What somebody who is not signed in sent from the public Contact Us page. Kept as it was typed, for the System
+/// Administrator alone; none of it goes into the audit or interaction logs.
+/// </summary>
+public class ContactRequest
+{
+    public int Id { get; set; }
+    public DateTime At { get; set; } = DateTime.UtcNow;
+    public string Name { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string? Company { get; set; }
+    public string? Phone { get; set; }
+    /// <summary>How many restaurants they said they have: "1", "2-5", "6-20" or "21+".</summary>
+    public string? Restaurants { get; set; }
+    /// <summary>What it is about: "demo", "pricing", "question" or "support".</summary>
+    public string? Topic { get; set; }
+    public string Message { get; set; } = "";
+    public string? IpAddress { get; set; }
+    /// <summary>"new" until a System Administrator marks it "handled".</summary>
+    public string Status { get; set; } = "new";
+    public DateTime? HandledAt { get; set; }
+    public string? HandledBy { get; set; }
+    /// <summary>The System Administrator's own note about it.</summary>
+    public string? Note { get; set; }
+    /// <summary>When it was emailed to the sales address, or why it could not be.</summary>
+    public DateTime? EmailedAt { get; set; }
+    public string? EmailError { get; set; }
+}
+
+/// <summary>
+/// Somebody creating an account by themselves: held here until they enter the 6-digit code emailed to them, which
+/// proves the address is theirs. Only then are their investment group and their own login created.
+/// </summary>
+public class SignUp
+{
+    public int Id { get; set; }
+    public DateTime At { get; set; } = DateTime.UtcNow;
+    /// <summary>The handle the browser holds between the two steps, so the code cannot be tried against an email address.</summary>
+    public string Token { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string DisplayName { get; set; } = "";
+    public string GroupName { get; set; } = "";
+    /// <summary>The password they chose, hashed. Cleared once the account exists.</summary>
+    public string PasswordHash { get; set; } = "";
+    public string? CodeHash { get; set; }
+    public DateTime? CodeExpiresAt { get; set; }
+    public DateTime? CodeSentAt { get; set; }
+    public int CodeAttempts { get; set; }
+    public string? IpAddress { get; set; }
+    public DateTime? CompletedAt { get; set; }
+    public int? GroupId { get; set; }
+    public int? UserId { get; set; }
+}

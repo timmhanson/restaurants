@@ -6,7 +6,7 @@ namespace RestaurantFeedback.Api.Auth;
 /// </summary>
 public class PasswordChangeRequiredMiddleware(RequestDelegate next)
 {
-    private static readonly string[] Allowed = ["/api/auth/login", "/api/auth/me", "/api/auth/change-password", "/api/auth/change-password/request", "/api/health", "/api/info", "/api/activity"];
+    private static readonly string[] Allowed = ["/api/auth/login", "/api/auth/me", "/api/auth/change-password", "/api/auth/change-password/request", "/api/auth/forgot", "/api/auth/reset", "/api/health", "/api/info", "/api/activity"];
 
     public async Task InvokeAsync(HttpContext ctx)
     {

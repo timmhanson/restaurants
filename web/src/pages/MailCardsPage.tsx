@@ -279,7 +279,7 @@ export default function MailCardsPage() {
             {config.mailNeedsPayMethod && toSend.length > 0 && (
               <Alert kind="warn">A payment method must be saved before cards can be mailed for this investment group. An Investment Group Administrator can add it on <Link to="/billing">Billing</Link>. Until then, print the cards from Print cards.</Alert>
             )}
-            {!config.canMail && !config.mailNeedsPayMethod && toSend.length > 0 && <Alert kind="info">Having cards mailed spends money, so it needs the “buy postage” permission. Ask an owner or administrator.</Alert>}
+            {!config.canMail && !config.mailNeedsPayMethod && toSend.length > 0 && <Alert kind="info">Having cards mailed spends money, so it needs the “have cards mailed” permission. Ask an owner or administrator.</Alert>}
             {config.mailOnCredit && !testOnly && toSend.length > 0 && !overCredit && (
               <Alert kind="info">
                 These are paid from your investment group’s credit: {money(config.mailCreditCents)} is left, and {money(total)} of it will be used.

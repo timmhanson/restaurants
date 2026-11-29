@@ -1,4 +1,4 @@
-# Restaurant Guest Feedback
+# Next One On Us (restaurant guest feedback)
 
 Tracks the guest comment / coupon postcards that restaurant teams hand out when something goes wrong,
 replacing the spreadsheet. Built for investment groups that operate several Culver's restaurants.
@@ -543,6 +543,39 @@ and leaves it due. No follow-up is asked for once the coupon is redeemed.
 **Redeeming.** **Coupon redeemed** records the day the guest used the coupon (and can be undone with a
 reason). Analytics, the export and the System Administrator's reports show cards printed, guests followed
 up with, coupons redeemed, postage bought, and cards mailed with their cost and the site's fee.
+
+## The public site: home, Prices, Privacy, Contact, creating an account
+
+The product is called **Next One On Us** ("A Granary Software, LLC company" in small grey print under the name, which
+opens granarysoftware.com without looking like a link: `web/src/components/Brand.tsx`). It answers at
+`https://nextoneonus.com`; the address on System Billing ("Site URL") decides what the QR code on a new card says.
+
+Somebody who is not signed in sees the public pages (`web/src/public`), which load without the rest of the site
+(`SignedInApp.tsx` is fetched only after signing in):
+
+- **Home** (`/`): what it does, with the mailing done for the restaurant first; a comparison of the time a card takes by
+  hand and here (our own estimates, said to be so); the assistant shown working on made-up guests; real screens.
+- **Prices** (`/prices`) reads `GET /api/public/site`, so it always shows what the site charges now: one price per
+  card, never the split behind it, and never the names of the companies the site uses.
+- **Privacy** (`/privacy`) and **Contact** (`/contact`). The Contact form is kept (`ContactRequest`) and emailed to
+  `Site:SalesEmail` (sales@granarysoftware.com). The System Administrator answers and marks each one handled on
+  **Requests** (`/requests`, `api/system/requests`); waiting ones show as a count in the menu and on the Overview.
+- **Create an account** (`/signup`): name, company, email and a password, then the 6-digit code emailed to that address.
+  The right code creates an investment group with that person as its administrator and signs them in, to Getting
+  Started. Having cards mailed and the assistant stay off for the new group until the System Administrator switches
+  them on, and the System Administrator can stop self sign-up on Requests ("Only you create accounts").
+- **Forgot password** (`/forgot`): a 6-digit code to the address on the account, then a new password. The answer is the
+  same whether or not the login exists. A login with no email (and the shared team login) is reset by a manager.
+
+Everything a visitor can do is limited per visitor (`PublicGuard`, by the address App Service reports) and for the whole
+site per day; a field nobody sees catches robots; codes are kept only as hashes, work for ten minutes and five tries.
+What a visitor types is kept on the request itself and never in the audit or interaction logs.
+
+The pictures of the site on the home page (`web/src/public/shots`) are real screens of a made-up restaurant group in a
+local copy: no real guest, restaurant or brand appears in them.
+
+Buying postage on a group's own postage account is hidden for now (`OWN_POSTAGE` in `web/src/features.ts`): cards are
+mailed for the group ("Mailed for you", listed first) or printed for a stamp by hand.
 
 ## System administration
 
