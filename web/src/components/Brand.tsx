@@ -20,14 +20,16 @@ export function LogoMark({ size = 30 }: { size?: number }) {
 }
 
 /**
- * Whose product this is, in very small grey print under the name. It opens the company's site in a new tab, but is
- * meant to read as a line of print, not as something to press, so it carries none of a link's look.
+ * Whose product this is, in very small grey print under the name. The company's name is a link, and looks like one:
+ * it opens the company's site in a new tab.
  */
 export function CompanyLine() {
   return (
-    <a className="brand-company" href={COMPANY_URL} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
-      A {COMPANY} company
-    </a>
+    <span className="brand-company">
+      A{' '}
+      <a href={COMPANY_URL} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>{COMPANY}</a>
+      {' '}company
+    </span>
   )
 }
 

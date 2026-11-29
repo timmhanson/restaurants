@@ -47,6 +47,7 @@
 .mk a.mk-brand-name, .mk-brand-name { display: block; font-weight: 800; font-size: 1.12rem; letter-spacing: -0.02em; line-height: 1.1; color: var(--mk-ink); text-decoration: none; }
 .mk-nav.clear a.mk-brand-name { color: #fff; }
 .mk-nav.clear .brand-company { color: rgba(255, 255, 255, 0.62); }
+.mk-nav.clear .brand-company a:hover, .mk-footer .brand-company a:hover, .mk-nav.clear .brand-company a:focus-visible, .mk-footer .brand-company a:focus-visible { color: #fff; }
 .mk-nav.clear .brand-tagline { color: rgba(255, 255, 255, 0.88); }
 .mk-footer .brand-tagline { color: rgba(255, 255, 255, 0.78); }
 .mk-links { margin-left: auto; display: flex; align-items: center; gap: 1.5rem; }

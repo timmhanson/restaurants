@@ -546,8 +546,8 @@ up with, coupons redeemed, postage bought, and cards mailed with their cost and 
 
 ## The public site: home, Prices, Privacy, Contact, creating an account
 
-The product is called **Next One On Us** ("A Granary Software, LLC company" in small grey print under the name, which
-opens granarysoftware.com without looking like a link: `web/src/components/Brand.tsx`). It answers at
+The product is called **Next One On Us** ("A Granary Software, LLC company" in small grey print under the name, where the
+company's name is a link to granarysoftware.com: `web/src/components/Brand.tsx`). It answers at
 `https://nextoneonus.com`; the address on System Billing ("Site URL") decides what the QR code on a new card says.
 
 Somebody who is not signed in sees the public pages (`web/src/public`), which load without the rest of the site
