@@ -114,8 +114,8 @@ export default function RequestsPage() {
       <div className="panel">
         <p style={{ marginTop: 0 }}>
           Anyone can create an account from the public site once the 6-digit code emailed to them proves their address. They get an investment group of their own, with themselves as its
-          administrator, and are taken to Getting Started. Having cards mailed and the assistant stay <strong>off</strong> for a new group until you switch them on:{' '}
-          <Link to="/groups">Investment Groups</Link>, Edit.
+          administrator, and are taken to Getting Started. What they can do from the start, and their free uses, are set on{' '}
+          <Link to="/defaults">New Group Defaults</Link>; one group’s are changed on <Link to="/groups">Investment Groups</Link>, Edit.
         </p>
         <div className="row-actions">
           <div className="toggle" role="group" aria-label="Let people create an account themselves">

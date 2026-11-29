@@ -18,7 +18,7 @@ export default function PrivacyPage() {
 
           <h2>The short version</h2>
           <ul>
-            <li>Restaurants use {PRODUCT} to send a coupon card to a guest whose visit went wrong. The site keeps what is needed to do that and to follow up.</li>
+            <li>Restaurants use {PRODUCT} to send a coupon card to a guest they want to welcome back. The site keeps what is needed to do that and to follow up.</li>
             <li>Guests’ information is never sold, rented or used for advertising.</li>
             <li>It is shared only with the services that print and mail the card, check the address, take payment and send email, and only as far as each needs.</li>
             <li>You can ask us at any time to correct or remove information: {mail}.</li>

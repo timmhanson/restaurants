@@ -15,6 +15,7 @@ import GroupsPage from './pages/GroupsPage'
 import OverviewPage from './pages/OverviewPage'
 import PeoplePage from './pages/PeoplePage'
 import RequestsPage from './pages/RequestsPage'
+import DefaultsPage from './pages/DefaultsPage'
 import BillingPage from './pages/BillingPage'
 import CardDesignPage from './pages/CardDesignPage'
 import MailCardsPage from './pages/MailCardsPage'
@@ -112,6 +113,7 @@ export default function SignedInApp() {
         <Route path="/all-restaurants" element={<Guard home={home} allow={overseeing}><AllRestaurantsPage /></Guard>} />
         <Route path="/people" element={<Guard home={home} allow={overseeing}><PeoplePage /></Guard>} />
         <Route path="/requests" element={<Guard home={home} allow={overseeing}><RequestsPage /></Guard>} />
+        <Route path="/defaults" element={<Guard home={home} allow={overseeing}><DefaultsPage /></Guard>} />
         <Route path="/security" element={<Guard home={home} allow={overseeing}><SecurityPage /></Guard>} />
         <Route path="/connected-systems" element={<Guard home={home} allow={overseeing}><ConnectedSystemsPage /></Guard>} />
         <Route path="/system" element={<Guard home={home} allow={overseeing}><SystemStatusPage /></Guard>} />

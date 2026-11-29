@@ -557,13 +557,15 @@ Somebody who is not signed in sees the public pages (`web/src/public`), which lo
   hand and here (our own estimates, said to be so); the assistant shown working on made-up guests; real screens.
 - **Prices** (`/prices`) reads `GET /api/public/site`, so it always shows what the site charges now: one price per
   card, never the split behind it, and never the names of the companies the site uses.
+- "How did this comment come in?" on Enter Card is each group's own list (`GroupSettings.CommentSources`), edited on
+  Settings and in Getting Started; a way can require the guest's phone number.
 - **Privacy** (`/privacy`) and **Contact** (`/contact`). The Contact form is kept (`ContactRequest`) and emailed to
   `Site:SalesEmail` (sales@granarysoftware.com). The System Administrator answers and marks each one handled on
   **Requests** (`/requests`, `api/system/requests`); waiting ones show as a count in the menu and on the Overview.
 - **Create an account** (`/signup`): name, company, email and a password, then the 6-digit code emailed to that address.
   The right code creates an investment group with that person as its administrator and signs them in, to Getting
-  Started. Having cards mailed and the assistant stay off for the new group until the System Administrator switches
-  them on, and the System Administrator can stop self sign-up on Requests ("Only you create accounts").
+  Started. The group starts with what New Group Defaults says (below), and the System Administrator can stop self
+  sign-up on Requests ("Only you create accounts").
 - **Forgot password** (`/forgot`): a 6-digit code to the address on the account, then a new password. The answer is the
   same whether or not the login exists. A login with no email (and the shared team login) is reset by a manager.
 
@@ -573,6 +575,33 @@ What a visitor types is kept on the request itself and never in the audit or int
 
 The pictures of the site on the home page (`web/src/public/shots`) are real screens of a made-up restaurant group in a
 local copy: no real guest, restaurant or brand appears in them.
+
+Someone who still comes by the first address (`…azurewebsites.net`) gets a banner across the top of every page with a
+button to the same page on NextOneOnUs.com (`OldAddressBanner.tsx`). The old address keeps working, for cards already
+printed with it.
+
+### What a new group starts with, and its free uses
+
+**New Group Defaults** (`/defaults`, `api/system/new-groups`, System Administrators only) says what every group created
+from then on starts with, whether it signs up by itself or the System Administrator creates it (`NewGroups.StartAsync`):
+
+- whether cards can be mailed for it (on, real mail) and who decides the assistant ("the group decides": off until the
+  group's own administrators switch it on);
+- its starting settings: coupon offers, reasons, the ways a comment comes in, how long a coupon is good for and when a
+  guest is followed up. The group changes any of them afterwards;
+- a trial: 3 free mailed cards and 20 free presses of the assistant (both numbers are on the page; 0 gives none).
+
+Free uses are an account of lines (`FreeUse`, `Services/FreeUses`), like credit: a trial is a line, each free use is a
+line, and nothing is changed or removed. In a group's Edit dialog the System Administrator can give more or take some
+back; each change needs a reason, asks first, cannot be recorded twice, and is in the audit log (`FreeUsesAdjusted`).
+The group sees how many it has left, never the reasons.
+
+- A free mailed card is billed like any other and paid for at once with a credit of its price (`CreditKinds.Free`), so
+  the money code is unchanged: the bill shows the card and "less your credit". A free card cancelled before printing
+  gives the use back and takes the credit back. Free cards count toward what a group can mail with no payment method.
+- A free press of the assistant is an `AiRequest` with `Free` set and nothing charged; a press that fails uses none.
+- After its free uses, a group that must have a payment method (the site's rule, or its own) saves one before more
+  cards are mailed or the assistant is used again; the screens say so and point to Billing.
 
 Buying postage on a group's own postage account is hidden for now (`OWN_POSTAGE` in `web/src/features.ts`): cards are
 mailed for the group ("Mailed for you", listed first) or printed for a stamp by hand.

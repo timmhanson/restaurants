@@ -104,6 +104,9 @@ builder.Services.AddSingleton<DatabaseHealth>();
 builder.Services.AddSingleton<CardCodes>();
 builder.Services.AddScoped<SiteAddress>();
 builder.Services.AddScoped<MailLedger>();
+// What a new investment group starts with, and each group's free uses (a trial, or given by the System Administrator).
+builder.Services.AddScoped<FreeUses>();
+builder.Services.AddScoped<NewGroups>();
 builder.Services.AddScoped<BillingService>();
 builder.Services.AddHostedService<BillingWorker>();
 // Copies of the database: every night, and when the System Administrator asks.

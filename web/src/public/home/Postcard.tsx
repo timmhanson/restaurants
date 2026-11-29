@@ -72,12 +72,12 @@ export default function Postcard({ offer }: { offer: string }) {
         <span className="mk-face mk-face-design">
           <span className="plate"><i>★</i> Your restaurant</span>
           <span className="big">The next one's<br /><span>on us.</span></span>
-          <span className="small">We are sorry your visit was not what it should have been. Your logo, colours and photo go here.</span>
+          <span className="small">Thank you for telling us. We would love to see you again. Your logo, colours and photo go here.</span>
         </span>
         <span className="mk-face back mk-face-address">
           <span className="msg">
             <span className="from">Your restaurant · 100 Main Street</span>
-            <span>Dear Jordan, we are sorry about the missing fries on your order. That is not the visit we want for you.</span>
+            <span>Dear Jordan, thank you for letting us know about the fries. We would love the chance to make it right.</span>
             <span className="enjoy">Please enjoy <b>{offer}</b> the next time you visit us.</span>
             <span className="sign">
               <span>

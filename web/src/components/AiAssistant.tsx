@@ -6,6 +6,7 @@ import AiUsageCharts, { AiRequestDetail, moodName } from './AiUsageCharts'
 import DataTable, { type Column } from './DataTable'
 import Stat from './Stat'
 import { Alert, Badge, Confirm, Field, Spinner, fmtDateTime } from './ui'
+import { useAuth } from '../auth/AuthContext'
 
 /** Tenths of a cent as dollars: 30 is $0.03, 18 is $0.018. */
 export const aiDollars = (mills: number) => `$${(mills / 1000).toFixed(mills % 10 === 0 ? 2 : 3)}`
@@ -49,6 +50,7 @@ export function AiCardPanel({ restaurantId, mood, onFilled, onMood }: {
   const [done, setDone] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { isGroupWide } = useAuth()
 
   useEffect(() => {
     setConfig(null)
@@ -58,6 +60,9 @@ export function AiCardPanel({ restaurantId, mood, onFilled, onMood }: {
 
   // Hidden entirely where the assistant is not switched on (or while that is not known yet).
   if (!config?.enabled) return null
+
+  const free = config.freeLeft ?? 0
+  const cost = free > 0 ? 'free' : config.price
 
   const process = async () => {
     setBusy(true)
@@ -69,8 +74,11 @@ export function AiCardPanel({ restaurantId, mood, onFilled, onMood }: {
       setWhy(answer.fields.moodWhy ?? null)
       setDone((n) => n + 1)
       onFilled(answer)
+      // The count of free presses, and whether the next one can be made at all, as they stand now.
+      api.get<AiConfig>(`/ai/config${qs({ restaurantId })}`).then(setConfig).catch(() => undefined)
     } catch (e) {
       setError((e as Error).message)
+      api.get<AiConfig>(`/ai/config${qs({ restaurantId })}`).then(setConfig).catch(() => undefined)
     } finally {
       setBusy(false)
     }
@@ -81,7 +89,10 @@ export function AiCardPanel({ restaurantId, mood, onFilled, onMood }: {
       <h2>Let the assistant fill in the card <Badge kind="accent">optional</Badge></h2>
       <p className="muted">
         Type what happened in your own words, or paste the guest’s message, then press Process. The card below is filled in for you to check and correct before
-        you save it, and an email to the guest is drafted at the bottom of the card. Each press costs your investment group {config.price}.
+        you save it, and an email to the guest is drafted at the bottom of the card.{' '}
+        {free > 0
+          ? <>Your investment group has <strong>{free} free {free === 1 ? 'press' : 'presses'}</strong> left; after that each press costs {config.price}.</>
+          : <>Each press costs your investment group {config.price}.</>}
       </p>
       {error && <Alert kind="error" onClose={() => setError(null)}>{error}</Alert>}
       <Field label="What happened">
@@ -89,11 +100,18 @@ export function AiCardPanel({ restaurantId, mood, onFilled, onMood }: {
           placeholder="e.g. Maria Lopez called, 815-555-0142. She came through the drive-thru last night, waited 20 minutes and her burger was cold. She was polite but said it is the second time." />
       </Field>
       <div className="row-actions" style={{ marginTop: '0.5rem' }}>
-        <button type="button" className="btn btn-primary" onClick={() => void process()} disabled={busy || text.trim().length < 15}
-          aria-label={`Process with the assistant, ${config.price}`}>
-          {busy ? 'Reading…' : done > 0 ? `Process again · ${config.price}` : `Process · ${config.price}`}
-        </button>
-        {done > 0 && !busy && <span className="muted small">Filled in below. Check every field before saving{done > 1 ? ` (${done} presses, each charged)` : ''}.</span>}
+        {config.needsPayMethod ? (
+          <span role="status">
+            Your free presses are used up. To keep using the assistant,{' '}
+            {isGroupWide ? <>save a payment method on <Link to="/billing">Billing</Link>.</> : 'your Investment Group Administrator saves a payment method on Billing.'} You can always fill in the card yourself.
+          </span>
+        ) : (
+          <button type="button" className="btn btn-primary" onClick={() => void process()} disabled={busy || text.trim().length < 15}
+            aria-label={`Process with the assistant, ${cost}`}>
+            {busy ? 'Reading…' : done > 0 ? `Process again · ${cost}` : `Process · ${cost}`}
+          </button>
+        )}
+        {done > 0 && !busy && <span className="muted small">Filled in below. Check every field before saving{done > 1 ? ` (${done} presses)` : ''}.</span>}
       </div>
       {faces && (
         <div style={{ marginTop: '0.9rem' }}>

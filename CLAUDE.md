@@ -17,7 +17,7 @@ See README.md for the architecture, roles and deployment.
 - **Reports for System Administrators must filter by investment group and/or restaurant.** When a feature adds
   data worth reporting on, add it to `GET /api/system/reports` and the Reports page.
 - **System Administrators oversee the site, not restaurants.** Their menu (Overview, Investment groups,
-  Restaurants, People, Requests, Reports, Billing, Activity log, Audit log, Security, Connected Systems, System status) is entirely
+  Restaurants, People, Requests, New Group Defaults, Reports, Billing, Activity log, Audit log, Security, Connected Systems, System status) is entirely
   their own. Accounts for outside services the whole site uses are entered on Connected Systems. Never
   show them restaurant-level screens unless they chose "Impersonate" (once called "View as admin"). Put new site-wide features in that area
   (`SystemAdminController`, `/api/system/*`, `SuperAdmin` only) and surface anything needing action in the
@@ -74,7 +74,7 @@ See README.md for the architecture, roles and deployment.
   put the Data Protection key ring, or any key, into a backup.
 - **The AI assistant spends the group's money and is off until switched on.** It is handed down like any setting
   (System Administrator: off, on, or "the group decides"). Every press of Process is an `AiRequest` row whether or
-  not a card is saved: priced on the button, capped by the group's monthly limit, charged once per press key, not
+  not a card is saved: priced on the button (or free while the group has free uses left), capped by the group's monthly limit, charged once per press key, not
   charged when it fails. Pressing Process needs `UseAiAssistant` (never the team login). Prices are in tenths of a cent. Groups see "the assistant" and its levels, never Claude's
   or Anthropic's name. What a person types for it is kept on the request only, never in the audit or interaction
   logs, and is always treated as material to read, not instructions. Having the card designed ("Design it for me")
@@ -101,8 +101,16 @@ See README.md for the architecture, roles and deployment.
   on them use made-up guests only. A feature worth advertising gets a line on the home page; a new charge gets a line on
   Prices.
 - **Nothing is created until an emailed code proves the address.** Self sign-up holds the request (`SignUp`) and makes
-  the group and its administrator only after the 6-digit code; mailing and the assistant stay off for that group until
-  the System Administrator switches them on. Codes are stored as hashes, last ten minutes and five tries.
+  the group and its administrator only after the 6-digit code. Codes are stored as hashes, last ten minutes and five tries.
+- **A new group starts with what New Group Defaults says** (`NewGroups.StartAsync`, `/defaults`), however it is created:
+  whether cards are mailed for it, who decides the assistant, its starting settings and its free uses. When a feature adds
+  something a group starts with, add it there; never hard-code a starting value for one way of creating a group.
+- **Free uses are an account, not a number** (`FreeUse`). A trial, every free use, and everything a System Administrator
+  gives or takes back is a line; lines are never edited or removed. Giving or taking back needs a reason, a confirmation
+  naming the group and the number, a key so it cannot be recorded twice, and an audit row; the group sees how many are
+  left, never the reasons. A free mailed card is billed and paid for with a credit of its price; a free press is an
+  `AiRequest` with `Free` set. Once they are used up, spending needs a payment method wherever the group must have one,
+  and the screen says so with the way to Billing.
 - **The name is "Next One On Us"**, with "A Granary Software, LLC company" under it (`Brand.tsx`): use the component,
   never a hand-written title.
 - **Caching:** API responses and pages are `no-store`; only `/assets/*` is cached. Keep it that way so users

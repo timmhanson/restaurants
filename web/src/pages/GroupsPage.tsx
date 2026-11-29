@@ -5,6 +5,7 @@ import type { GroupDto, GroupRequest, GroupSettingsData, PermissionRules, Restau
 import { useAuth } from '../auth/AuthContext'
 import GroupPeoplePanel from '../components/GroupPeoplePanel'
 import { AiGroupEditor } from '../components/AiAssistant'
+import FreeUsesEditor from '../components/FreeUsesEditor'
 import { OnboardingEditor } from '../components/SetupNotice'
 import GroupSettingsEditor from '../components/GroupSettingsEditor'
 import PermissionRulesEditor, { type PermissionChange } from '../components/PermissionRulesEditor'
@@ -250,6 +251,8 @@ function GroupModal({ group, onClose, onSaved }: { group: GroupDto | null; onClo
           <OnboardingEditor groupId={group.id} />
           <h3 style={{ margin: '0.5rem 0 0' }}>AI assistant</h3>
           <AiGroupEditor groupId={group.id} />
+          <h3 style={{ margin: '0.5rem 0 0' }}>Free uses</h3>
+          <FreeUsesEditor groupId={group.id} groupName={group.name} />
           {permissions && (
             <>
               <h3 style={{ margin: '0.5rem 0 0' }}>What owners and managers may do in this group</h3>

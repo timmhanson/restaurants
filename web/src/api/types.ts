@@ -224,6 +224,8 @@ export interface PrintConfig {
   mailOnCredit: boolean
   /** The group's credit that is free to spend on more cards, in cents. */
   mailCreditCents: number
+  /** Cards the group can still have mailed free. Their worth is part of mailCreditCents. */
+  mailFreeCards: number
   /** What the group is billed for each card it prints itself for a stamp by hand, in cents (0 when nothing is). Charged once per card, at its first print. */
   printFeeCents: number
   /** For each restaurant this person works at: whether cards can be mailed for it, whether for real, and whether that is set up on the site. */
@@ -493,7 +495,8 @@ export interface AiFace { level: number; face: string; label: string; meaning: s
 /** allowed: not above the highest level the System Administrator lets this group choose. */
 export interface AiLevelChoice { id: string; label: string; says: string; priceMills: number; price: string; allowed: boolean }
 /** Whether Enter Card shows the assistant for a restaurant, and what a press costs. */
-export interface AiConfig { enabled: boolean; level?: string | null; priceMills: number; price?: string | null; faces: AiFace[] }
+/** freeLeft: presses still free for the group. needsPayMethod: they are used up and a payment method must be saved before Process is offered again. */
+export interface AiConfig { enabled: boolean; level?: string | null; priceMills: number; price?: string | null; faces: AiFace[]; freeLeft: number; needsPayMethod: boolean }
 export interface AiFields {
   guestFirstName?: string | null; guestLastName?: string | null; phone?: string | null; email?: string | null
   streetAddress?: string | null; city?: string | null; state?: string | null; zip?: string | null

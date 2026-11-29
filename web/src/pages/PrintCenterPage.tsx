@@ -24,7 +24,7 @@ const LIMIT = 200
 export function mailedForYouHint(config: PrintConfig | null, isGroupWide: boolean): string {
   return (
     config?.canMail
-                  ? `Both sides are printed and each card is mailed for you${config.mailTest ? ' (test mode: nothing is mailed or charged)' : `, $${(config.mailCentsPerCard / 100).toFixed(2)} a card on your group’s monthly bill`}. Nothing to print here. You confirm on the next screen.${config.mailOnCredit && !config.mailTest ? ` Paid from your group’s credit: $${(config.mailCreditCents / 100).toFixed(2)} is left, enough for ${Math.floor(config.mailCreditCents / config.mailCentsPerCard)} card${Math.floor(config.mailCreditCents / config.mailCentsPerCard) === 1 ? '' : 's'}.` : ''}`
+                  ? `Both sides are printed and each card is mailed for you${config.mailTest ? ' (test mode: nothing is mailed or charged)' : `, $${(config.mailCentsPerCard / 100).toFixed(2)} a card on your group’s monthly bill`}. Nothing to print here. You confirm on the next screen.${!config.mailTest && config.mailFreeCards > 0 ? ` Your next ${config.mailFreeCards === 1 ? 'card is' : `${config.mailFreeCards} cards are`} free${config.mailOnCredit ? '; after that, a payment method on Billing is needed to keep mailing' : ''}.` : config.mailOnCredit && !config.mailTest ? ` Paid from your group’s credit: $${(config.mailCreditCents / 100).toFixed(2)} is left, enough for ${Math.floor(config.mailCreditCents / config.mailCentsPerCard)} card${Math.floor(config.mailCreditCents / config.mailCentsPerCard) === 1 ? '' : 's'}.` : ''}`
                   : !config
                     ? 'Checking whether this can be used…'
                     : config.mailBlockedBy === 'site'

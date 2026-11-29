@@ -14,7 +14,7 @@ namespace RestaurantFeedback.Api.Controllers;
 [ApiController]
 [Route("api/groups")]
 [Authorize]
-public class GroupsController(AppDbContext db, IPasswordHasher<AppUser> hasher, AuditService audit, IGroupSettingsStore settings, CurrentUserProvider users) : ControllerBase
+public class GroupsController(AppDbContext db, IPasswordHasher<AppUser> hasher, AuditService audit, IGroupSettingsStore settings, CurrentUserProvider users, NewGroups newGroups) : ControllerBase
 {
     [HttpGet]
     [Authorize(Roles = "SuperAdmin")]
@@ -105,7 +105,7 @@ public class GroupsController(AppDbContext db, IPasswordHasher<AppUser> hasher, 
         var owners = created.Where(u => u.Role == UserRole.Owner).ToList();
         var admins = created.Where(u => u.Role == UserRole.GroupAdmin).ToList();
 
-        await settings.SaveAsync(group.Id, new GroupSettings { GroupDisplayName = group.Name, UpdatedAt = DateTime.UtcNow, UpdatedBy = me.Username });
+        await newGroups.StartAsync(group, me.Id, me.Username, me.Role);
         await audit.LogAsync(me, "GroupCreated", "Group", group.Id,
             new
             {

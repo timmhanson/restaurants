@@ -280,7 +280,13 @@ export default function MailCardsPage() {
               <Alert kind="warn">A payment method must be saved before cards can be mailed for this investment group. An Investment Group Administrator can add it on <Link to="/billing">Billing</Link>. Until then, print the cards from Print cards.</Alert>
             )}
             {!config.canMail && !config.mailNeedsPayMethod && toSend.length > 0 && <Alert kind="info">Having cards mailed spends money, so it needs the “have cards mailed” permission. Ask an owner or administrator.</Alert>}
-            {config.mailOnCredit && !testOnly && toSend.length > 0 && !overCredit && (
+            {config.mailFreeCards > 0 && !testOnly && liveToSend.length > 0 && (
+              <Alert kind="success">
+                Your investment group has {config.mailFreeCards} free mailed card{config.mailFreeCards === 1 ? '' : 's'} left, so{' '}
+                {Math.min(config.mailFreeCards, liveToSend.length) === liveToSend.length ? (liveToSend.length === 1 ? 'this card is' : 'these cards are') : `${config.mailFreeCards} of these are`} not charged.
+              </Alert>
+            )}
+            {config.mailOnCredit && config.mailFreeCards === 0 && !testOnly && toSend.length > 0 && !overCredit && (
               <Alert kind="info">
                 These are paid from your investment group’s credit: {money(config.mailCreditCents)} is left, and {money(total)} of it will be used.
               </Alert>
@@ -293,7 +299,7 @@ export default function MailCardsPage() {
             )}
             {overCredit && (
               <Alert kind="warn">
-                Your investment group’s credit ({money(config.mailCreditCents)}) covers {creditCovers} card{creditCovers === 1 ? '' : 's'} at {money(config.mailCentsPerCard)} each, and {toSend.length} are
+                Your investment group’s {config.mailFreeCards > 0 ? 'free cards and credit cover' : `credit (${money(config.mailCreditCents)}) covers`} {creditCovers} card{creditCovers === 1 ? '' : 's'} at {money(config.mailCentsPerCard)} each, and {toSend.length} are
                 chosen. Go back and choose fewer, or save a payment method on <Link to="/billing">Billing</Link> to mail them all.
               </Alert>
             )}

@@ -15,7 +15,8 @@ export interface PublicPrices {
   cardFeePercent: number
   bankFeePercent: number
 }
-export interface PublicSite { name: string; company: string; companyUrl: string; contactEmail: string; signUpOpen: boolean; prices: PublicPrices }
+/** freeMailedCards and freeAssistantUses: what a new account gets free to begin with (0 when it gets none). */
+export interface PublicSite { name: string; company: string; companyUrl: string; contactEmail: string; signUpOpen: boolean; prices: PublicPrices; freeMailedCards: number; freeAssistantUses: number }
 
 let cached: PublicSite | null = null
 let asking: Promise<PublicSite> | null = null
@@ -80,7 +81,7 @@ export default function PublicLayout({ children, overHero = false, title }: { ch
     else window.scrollTo(0, 0)
   }, [location.pathname, location.hash])
   useEffect(() => {
-    document.title = title ? `${title} · ${PRODUCT}` : `${PRODUCT}: coupon cards for unhappy guests, mailed for you`
+    document.title = title ? `${title} · ${PRODUCT}` : `${PRODUCT}: coupon cards that bring guests back, mailed for you`
   }, [title])
 
   const start = user ? { to: '/enter', label: 'Open the site' } : site && !site.signUpOpen ? { to: '/contact', label: 'Get started' } : { to: '/signup', label: 'Create your account' }
@@ -122,7 +123,7 @@ export default function PublicLayout({ children, overHero = false, title }: { ch
                 <CompanyLine />
               </div>
             </div>
-            <p className="mk-footer-say">Coupon cards for guests whose visit went wrong: entered in about a minute, printed, stamped and mailed for you.</p>
+            <p className="mk-footer-say">Coupon cards that bring guests back: entered in about a minute, printed, stamped and mailed for you.</p>
           </div>
           <div>
             <h4>Product</h4>

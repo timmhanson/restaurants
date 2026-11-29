@@ -20,7 +20,7 @@ namespace RestaurantFeedback.Api.Controllers;
 [Route("api/public")]
 [AllowAnonymous]
 public class PublicController(AppDbContext db, SiteOptions site, SiteMailing mailing, AiOptions ai, IEmailSender mail, IMemoryCache cache,
-    IPasswordHasher<AppUser> hasher, TokenService tokens, AuditService audit, IGroupSettingsStore settings, IWebHostEnvironment env, ILogger<PublicController> log) : ControllerBase
+    IPasswordHasher<AppUser> hasher, TokenService tokens, AuditService audit, NewGroups newGroups, IWebHostEnvironment env, ILogger<PublicController> log) : ControllerBase
 {
     private const string Visitor = "Website visitor";
 
@@ -29,10 +29,16 @@ public class PublicController(AppDbContext db, SiteOptions site, SiteMailing mai
     public async Task<PublicSiteDto> Site(CancellationToken ct)
     {
         var b = mailing.Billing;
+        var start = await newGroups.GetAsync(ct);
         return new PublicSiteDto(site.Name, site.Company, site.CompanyUrl, site.SalesEmail, await SelfSignUp.OpenAsync(db, mail, env, ct),
             new PublicPrices(b.CostCents + b.FeeCents, b.ChargeHandPrintFee ? b.FeeCents : 0,
                 AiLevels.All.Select(l => new PublicAiLevel(l.Label, l.Says, l.PriceMills, AiLevels.Price(l.PriceMills))).ToList(),
-                ai.DefaultMonthlyLimitCents, ai.DefaultDesignTries, b.CardFeePercent, b.BankFeePercent));
+                ai.DefaultMonthlyLimitCents, ai.DefaultDesignTries, b.CardFeePercent, b.BankFeePercent))
+        {
+            // What a new account gets free, when it can use it from the start.
+            FreeMailedCards = start.Mail == MailChoices.On ? start.MailFreeCards : 0,
+            FreeAssistantUses = start.Assistant != MailChoices.Off ? start.AssistantFreeUses : 0
+        };
     }
 
     /// <summary>Contact Us: kept for the System Administrator and emailed to the sales address.</summary>
@@ -174,17 +180,19 @@ public class PublicController(AppDbContext db, SiteOptions site, SiteMailing mai
         (row.CompletedAt, row.GroupId, row.UserId) = (DateTime.UtcNow, group.Id, user.Id);
         (row.PasswordHash, row.CodeHash, row.CodeExpiresAt) = ("", null, null);
         await db.SaveChangesAsync(ct);
-        await settings.SaveAsync(group.Id, new GroupSettings { GroupDisplayName = group.Name, CouponOffers = SelfSignUp.StartingOffers, CommentSources = CommentSources.Plain(), UpdatedAt = DateTime.UtcNow, UpdatedBy = "Sign-up" });
+        var start = await newGroups.StartAsync(group, user.Id, user.Username, user.Role, ct);
         await audit.LogRawAsync(user.Id, user.Username, user.Role, group.Id, "GroupSignedUp", "Group", group.Id, new { group.Name, administrator = user.Username });
         await audit.LogRawAsync(user.Id, user.Username, user.Role, group.Id, "Login");
 
+        var started = $"They start with what New Group Defaults says: having cards mailed {(start.Mail == MailChoices.On ? "on" : "off")}, "
+                      + $"the assistant {(start.Assistant == MailChoices.Each ? "theirs to switch on" : start.Assistant)}, {start.MailFreeCards} free mailed cards and {start.AssistantFreeUses} free uses of the assistant.";
         if (mail is not LoggingEmailSender)
             try
             {
                 var who = WebUtility.HtmlEncode($"{user.DisplayName} ({user.Email})");
                 await mail.SendAsync(site.SalesEmail, $"{site.Name}: {Short(group.Name, 60)} signed up",
-                    $"<p><strong>{WebUtility.HtmlEncode(group.Name)}</strong> created an account.</p><p>Administrator: {who}</p><p>Having cards mailed and the assistant are off for them until you switch them on (Investment Groups, Edit).</p>",
-                    $"{group.Name} created an account.\nAdministrator: {user.DisplayName} ({user.Email})\n\nHaving cards mailed and the assistant are off for them until you switch them on (Investment Groups, Edit).", ct);
+                    $"<p><strong>{WebUtility.HtmlEncode(group.Name)}</strong> created an account.</p><p>Administrator: {who}</p><p>{WebUtility.HtmlEncode(started)}</p>",
+                    $"{group.Name} created an account.\nAdministrator: {user.DisplayName} ({user.Email})\n\n{started}", ct);
             }
             catch (Exception ex)
             {

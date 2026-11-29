@@ -15,6 +15,9 @@ export default function PricesPage() {
     <PublicLayout title="Prices">
       <PageHead kicker="Prices" title="Pay for the cards you send. Nothing else.">
         No monthly fee, no set-up fee and no contract. You are billed once a month for what went out that month, and you set the most that may ever be.
+        {site && (site.freeMailedCards > 0 || site.freeAssistantUses > 0)
+          ? ` To start, ${[site.freeMailedCards > 0 ? `${site.freeMailedCards} mailed card${site.freeMailedCards === 1 ? '' : 's'}` : '', site.freeAssistantUses > 0 ? `${site.freeAssistantUses} presses of the assistant` : ''].filter(Boolean).join(' and ')} are on us, with no payment method needed.`
+          : ''}
       </PageHead>
       <section className="mk-section" style={{ paddingTop: '3.5rem' }}>
         <div className="mk-wrap">
@@ -30,6 +33,7 @@ export default function PricesPage() {
                   <p className="say">We print it, address it, stamp it and post it. You press one button.</p>
                   <ul className="mk-ticks">
                     <li>6 × 4 card, printed on both sides in your design</li>
+                    {site && site.freeMailedCards > 0 && <li>Your first {site.freeMailedCards === 1 ? 'card is' : `${site.freeMailedCards} cards are`} free</li>}
                     <li>Postage included</li>
                     <li>You see both sides and the price before it goes</li>
                     <li>The day it went into the mail, on your screen</li>
@@ -54,6 +58,7 @@ export default function PricesPage() {
                   <div className="amt">{p.assistant[0]?.price}<small>a press, and up</small></div>
                   <p className="say">Reads your notes, fills in the card, suggests the reward and drafts the email.</p>
                   <ul className="mk-ticks">
+                    {site && site.freeAssistantUses > 0 && <li>Your first {site.freeAssistantUses} presses are free</li>}
                     <li>Optional, and off until you switch it on</li>
                     <li>The email is drafted at no extra cost</li>
                     <li>A monthly limit ({dollars(p.assistantMonthlyLimitCents)} to begin with)</li>

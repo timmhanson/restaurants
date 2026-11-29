@@ -44,6 +44,9 @@ namespace RestaurantFeedback.Api.Data.Migrations
                     b.Property<string>("FinalOffer")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("Free")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("GroupId")
                         .HasColumnType("INTEGER");
 
@@ -616,6 +619,57 @@ namespace RestaurantFeedback.Api.Data.Migrations
                     b.HasIndex("Status");
 
                     b.ToTable("ContactRequests");
+                });
+
+            modelBuilder.Entity("RestaurantFeedback.Api.Models.FreeUse", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("About")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Amount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Why")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.HasIndex("GroupId", "Kind");
+
+                    b.ToTable("FreeUses");
                 });
 
             modelBuilder.Entity("RestaurantFeedback.Api.Models.GroupBilling", b =>

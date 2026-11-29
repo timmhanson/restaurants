@@ -21,7 +21,7 @@ const FEATURES = [
   { title: 'Nothing forgotten', say: 'Cards still waiting to go out and guests due a follow-up show as a red count beside the menu, the way they do on your phone.', icon: icon('M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0') },
   { title: 'Redeemed once, by a scan', say: 'Every card carries a QR code of its own. Your team scans it at the counter, sees the card is genuine and marks it redeemed, so it cannot be used twice.', icon: icon('M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2M14 18h2v2M18 18h2v2') },
   { title: 'Your design on the card', say: 'Put your logo, colours and a photo on the card, or press “Design it for me” and choose from three designs drawn up for you. Designing is free.', icon: icon('M4 20l4-1 11-11-3-3L5 16l-1 4zM14 6l3 3') },
-  { title: 'See what goes wrong, and where', say: 'Graphs of complaints by restaurant, by reason and over time, and of how quickly guests are answered, so a pattern is fixed and not just apologised for.', icon: icon('M4 20V10M10 20V4M16 20v-7M22 20H2') },
+  { title: 'See the patterns, restaurant by restaurant', say: 'Graphs of guest comments by restaurant, by reason and over time, and of how quickly guests are answered, so you can fix the cause and not only answer the guest.', icon: icon('M4 20V10M10 20V4M16 20v-7M22 20H2') },
   { title: 'The right access for everyone', say: 'Administrators for the group, owners for their restaurants, managers with only what you allow, and a shared team login that can enter a card and nothing else.', icon: icon('M12 3l8 3v6c0 4.500-3.500 7.500-8 9-4.500-1.500-8-4.500-8-9V6l8-3zM9 12l2 2 4-4') },
   { title: 'A record of everything', say: 'Every card entered, changed, sent and redeemed is written down with who did it and when. When someone asks what happened, you can show them.', icon: icon('M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7') },
   { title: 'One bill, with a limit you set', say: 'A bill each month for the cards that were sent: one for the group or one per restaurant, paid by card or bank account, with a monthly limit so it is never a surprise.', icon: icon('M3 7h18v11H3zM3 11h18M7 15h4') },
@@ -30,14 +30,15 @@ const FEATURES = [
 const LOOKS = [
   { tab: 'Entering a card', at: 'Enter Card', shot: assistant, say: 'Type what happened and press Process. The assistant chooses a face for how upset the guest was, suggests the reward and drafts the email.', alt: 'The assistant on the Enter Card screen with five faces and a suggested reward' },
   { tab: 'Following up', at: 'Follow Up', shot: followUp, say: 'Every card that has gone out, where it stands, and who is due a call to check it arrived.', alt: 'The Follow Up screen' },
-  { tab: 'Analytics', at: 'Analytics', shot: analytics, say: 'What guests complain about, at which restaurant and how quickly they are answered.', alt: 'The Analytics screen with graphs of comments' },
+  { tab: 'Analytics', at: 'Analytics', shot: analytics, say: 'What guests tell you, at which restaurant, and how quickly they are answered.', alt: 'The Analytics screen with graphs of comments' },
   { tab: 'Card design', at: 'Card Design', shot: cardDesign, say: 'Lay the card out yourself, upload your own artwork, or have three designs drawn up for you.', alt: 'The Card Design screen' },
 ]
 
-const FAQ = [
-  ['What does the guest receive?', 'A 6 × 4 postcard in your design: your apology, the reward you chose, the date it is good until, the name of the person who signs it and a QR code of its own for your team to scan when it is redeemed.'],
-  ['Do I have to have cards mailed for me?', 'No. You can print cards on your own printer and stamp them yourself whenever you like. Having them mailed for you is switched on for your account once you are set up, and each restaurant can still choose its usual way.'],
-  ['Can I try it before any real mail goes out?', 'Yes. A new account’s mailing starts in test mode: you go through every step and see both sides of the card, and nothing is printed or posted until you switch to real mail.'],
+/** The questions people ask first. Two of the answers depend on what a new account starts with, so they are built from what the site says. */
+const faq = (freeCards: number, freePresses: number): [string, string][] => [
+  ['What does the guest receive?', 'A 6 × 4 postcard in your design: your message, the reward you chose, the date it is good until, the name of the person who signs it and a QR code of its own for your team to scan when it is redeemed.'],
+  ['Do I have to have cards mailed for me?', 'No. You can print cards on your own printer and stamp them yourself whenever you like, and have others mailed for you. Each restaurant can choose its usual way.'],
+  ['Can I try it before I pay anything?', `Yes. Creating an account costs nothing${freeCards > 0 ? `, your first ${freeCards === 1 ? 'mailed card is' : `${freeCards} mailed cards are`} free` : ''}${freePresses > 0 ? `, and so are your first ${freePresses} presses of the assistant` : ''}. There is also a test mode that takes you through every step and shows both sides of the card without anything being printed or posted.`],
   ['Who at my restaurants can use it?', 'You decide. Owners see their own restaurants, managers get only the permissions you give them, and the shared team login can enter a card and nothing else. Anything that spends money needs its own permission.'],
   ['Is the assistant required?', 'No. It is off until you switch it on, each press of Process is priced on the button, and there is a monthly limit. You can always fill the card in yourself.'],
   ['How am I billed?', 'Once a month, for the cards sent that month. Choose one bill for everything or one for each restaurant, pay by card or from a bank account, and set the most you are willing to be billed in a month.'],
@@ -52,6 +53,8 @@ export default function HomePage() {
   const printed = site ? dollars(site.prices.printCents) : '$0.08'
   const balanced = site?.prices.assistant.find((l) => l.name === 'Balanced')?.price ?? '1.8¢'
   const cheapest = site?.prices.assistant[0]?.price ?? '0.1¢'
+  const freeCards = site?.freeMailedCards ?? 0
+  const freePresses = site?.freeAssistantUses ?? 0
   const start = user ? { to: '/enter', label: 'Open the site' } : site && !site.signUpOpen ? { to: '/contact', label: 'Get started' } : { to: '/signup', label: 'Create your account' }
 
   return (
@@ -60,18 +63,18 @@ export default function HomePage() {
         <div className="mk-wrap mk-hero-grid">
           <div>
             <div className="mk-pill"><b>New</b> An assistant that fills in the card for you</div>
-            <h1>Turn a bad visit into a guest who <em>comes back.</em></h1>
+            <h1>Say “the next one’s on us.” We’ll put it <em>in the mail.</em></h1>
             <p className="mk-hero-say">
-              When an order goes wrong, type what happened. Next One On Us fills in a coupon card, prints it, stamps it and mails it to your guest for you, then reminds you to follow up.
+              When a guest tells you something could have been better, type what they said. Next One On Us fills in a coupon card, prints it, stamps it and mails it to them for you, then reminds you to follow up.
             </p>
             <div className="mk-hero-cta">
               <Link to={start.to} className="mk-btn mk-btn-primary">{start.label}</Link>
               <Link to="/#mailing" className="mk-btn mk-btn-ghost">See how it works</Link>
             </div>
             <ul className="mk-hero-points">
-              <li>{mailed} a card, printed and mailed</li>
+              {freeCards > 0 ? <li>Your first {freeCards === 1 ? 'card' : `${freeCards} cards`} mailed free</li> : <li>{mailed} a card, printed and mailed</li>}
               <li>No monthly fee</li>
-              <li>Free to set up</li>
+              <li>{freeCards > 0 ? 'No payment method to start' : 'Free to set up'}</li>
             </ul>
           </div>
           <Postcard offer="a free dessert" />
@@ -90,9 +93,9 @@ export default function HomePage() {
         <div className="mk-wrap">
           <Reveal>
             <div className="mk-kicker">Mailed for you</div>
-            <h2 className="mk-h2">From the complaint to their mailbox, without you touching a stamp.</h2>
+            <h2 className="mk-h2">From a guest’s comment to their mailbox, without you touching a stamp.</h2>
             <p className="mk-lead">
-              The apology that brings a guest back is the one that actually arrives. So the printing, the addressing, the postage and the posting are done for you, every time.
+              The card that brings a guest back is the one that actually arrives. So the printing, the addressing, the postage and the posting are done for you, every time.
             </p>
           </Reveal>
           <Reveal><MailJourney /></Reveal>
@@ -123,7 +126,7 @@ export default function HomePage() {
           <Reveal>
             <div className="mk-grid" style={{ marginTop: '2.5rem' }}>
               <div className="mk-tile"><h3>A fair reward, every time</h3><p>Five faces, from a small slip to furious, each tied to a reward you choose. Two managers reading the same complaint land on the same answer.</p></div>
-              <div className="mk-tile"><h3>Priced on the button</h3><p>Three levels, from {cheapest} to {site?.prices.assistant.at(-1)?.price ?? '3¢'} a press. It is off until you switch it on, and you set the most it may cost in a month.</p></div>
+              <div className="mk-tile"><h3>Priced on the button</h3><p>{freePresses > 0 ? `Your first ${freePresses} presses are free. After that, three` : 'Three'} levels, from {cheapest} to {site?.prices.assistant.at(-1)?.price ?? '3¢'} a press. It is off until you switch it on, and you set the most it may cost in a month.</p></div>
               <div className="mk-tile"><h3>Your card, designed for you</h3><p>Say what you would like, upload a picture to work from, and choose from three finished designs for your coupon card. Free.</p></div>
             </div>
           </Reveal>
@@ -178,7 +181,10 @@ export default function HomePage() {
           <Reveal className="mk-center">
             <div className="mk-kicker">Prices</div>
             <h2 className="mk-h2">Pay for the cards you send. Nothing else.</h2>
-            <p className="mk-lead">No monthly fee, no contract and nothing to install.</p>
+            <p className="mk-lead">
+              No monthly fee, no contract and nothing to install.
+              {freeCards > 0 || freePresses > 0 ? ` To start, ${[freeCards > 0 ? `your first ${freeCards === 1 ? 'mailed card is' : `${freeCards} mailed cards are`}` : '', freePresses > 0 ? `${freeCards > 0 ? '' : 'your first '}${freePresses} presses of the assistant${freeCards > 0 ? '' : ' are'}` : ''].filter(Boolean).join(' and ')} on us.` : ''}
+            </p>
           </Reveal>
           <Reveal>
             <div className="mk-prices">
@@ -216,7 +222,7 @@ export default function HomePage() {
             <h2 className="mk-h2">What people ask us first.</h2>
           </Reveal>
           <div className="mk-faq">
-            {FAQ.map(([q, a]) => (
+            {faq(freeCards, freePresses).map(([q, a]) => (
               <details key={q}>
                 <summary>{q}</summary>
                 <p>{a}</p>
@@ -229,8 +235,8 @@ export default function HomePage() {
       <section className="mk-section dark mk-cta">
         <div className="mk-wrap">
           <Reveal>
-            <h2>The next unhappy guest is coming. Be ready to win them back.</h2>
-            <p>Create your account, add your first restaurant and enter a card. It takes a few minutes, and it costs nothing until a card goes out.</p>
+            <h2>Ready to say “the next one’s on us”?</h2>
+            <p>Create your account, add your first restaurant and enter a card. It takes a few minutes{freeCards > 0 ? `, and your first ${freeCards === 1 ? 'card is' : `${freeCards} cards are`} mailed free` : ', and it costs nothing until a card goes out'}.</p>
             <div className="mk-hero-cta" style={{ marginTop: '2rem' }}>
               <Link to={start.to} className="mk-btn mk-btn-primary">{start.label}</Link>
               <Link to="/contact" className="mk-btn mk-btn-ghost">Talk to us first</Link>

@@ -27,11 +27,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<BackupRecord> BackupRecords => Set<BackupRecord>();
     public DbSet<ContactRequest> ContactRequests => Set<ContactRequest>();
     public DbSet<SignUp> SignUps => Set<SignUp>();
+    public DbSet<FreeUse> FreeUses => Set<FreeUse>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<AppUser>().HasIndex(u => u.Username).IsUnique();
         b.Entity<SignUp>().HasIndex(x => x.Token).IsUnique();
+        b.Entity<FreeUse>().HasIndex(x => x.Key).IsUnique();
+        b.Entity<FreeUse>().HasIndex(x => new { x.GroupId, x.Kind });
         b.Entity<SignUp>().HasIndex(x => x.Email);
         b.Entity<ContactRequest>().HasIndex(x => x.Status);
         b.Entity<AppUser>().Property(u => u.Username).HasMaxLength(100);

@@ -20,7 +20,7 @@ namespace RestaurantFeedback.Api.Controllers;
 public class CardMailingController(AppDbContext db, AuditService audit, IGroupSettingsStore settingsStore, CurrentUserProvider users,
     CommentSummaryBuilder summaries, CardFollowUps followUps, IPostageProvider postage, PostageOptions postageOptions,
     GroupPostageAccounts postageAccounts, IPostGridMailer mailer, SiteMailing siteMailing, MailLedger ledger, CardDesigns designs,
-    PostGridOptions mailOptions, IHttpClientFactory httpFactory, ILogger<CardMailingController> log, CardCodes codes, SiteAddress siteAddress, SendHistory history) : ControllerBase
+    PostGridOptions mailOptions, IHttpClientFactory httpFactory, ILogger<CardMailingController> log, CardCodes codes, SiteAddress siteAddress, SendHistory history, FreeUses freeUses) : ControllerBase
 {
     // ---- Printing and postage -------------------------------------------------------------------------------
 
@@ -57,6 +57,7 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
             MailBlockedBy = blockedBy,
             MailOnCredit = mailOn && terms.OnCredit && !needsPayMethod,
             MailCreditCents = terms.CreditCents,
+            MailFreeCards = terms.FreeCards,
             PrintFeeCents = me.GroupId is null ? 0 : terms.PrintFeeCents,
             MailRestaurants = byRestaurant,
             MailTest = test,
@@ -168,6 +169,7 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
         var origin = siteAddress.Origin();
 
         var results = new List<MailOutcome>();
+        var freeLeft = pricing.FreeCards;
         foreach (var c in cards)
         {
             if (again && NotPrintedYet(c))
@@ -240,13 +242,22 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
                 (record.MailId, record.MailStatus, record.Test, record.CostCents, record.FeeCents) = (sent.Id, sent.Status, c.MailTest, c.MailEstimateCents ?? 0, c.MailFeeCents ?? 0);
                 c.SentAt = record.At;
                 var again2 = sentBefore ? " again" : "";
+                // One of the group's free cards: it is on the bill like any other, with a credit of the same amount beside it.
+                var isFree = !c.MailTest && billed > 0 && freeLeft > 0;
+                if (isFree && await freeUses.AddAsync(groupId, FreeKinds.Mail, -1, FreeWhys.Used, "A card mailed for the group", me.DisplayName, me.Id, $"mail:{sent.Id}", $"card {c.Id}", ct) is not null)
+                {
+                    freeLeft--;
+                    db.GroupCredits.Add(new GroupCredit { GroupId = groupId, AmountCents = billed, Kind = CreditKinds.Free, Details = $"Free mailed card: card {c.Id}", CreatedBy = me.DisplayName, CreatedByUserId = me.Id, Key = $"free-mail:{sent.Id}" });
+                }
+                else isFree = false;
                 Activity(c, me, ActivityKind.Mailed, text: c.MailTest
                     ? $"Sent{again2} to be printed and mailed (test order: not printed, mailed or charged)."
+                    : isFree ? $"Sent{again2} to be printed and mailed for the restaurant (one of the group\u2019s free cards: {Dollars(billed)}, not charged)."
                     : $"Sent{again2} to be printed and mailed for the restaurant ({Dollars(billed)}).");
                 c.LastActivityAt = now;
                 // Saved card by card: once a card is with the mail house the record must exist even if a later one fails.
                 await db.SaveChangesAsync(ct);
-                await audit.LogAsync(me, "CardMailed", "Comment", c.Id, new { sent.Id, sent.Status, Test = c.MailTest, BilledCents = billed, SentAgain = sentBefore, Attempt = record.Number }, c.RestaurantId);
+                await audit.LogAsync(me, "CardMailed", "Comment", c.Id, new { sent.Id, sent.Status, Test = c.MailTest, BilledCents = billed, Free = isFree, SentAgain = sentBefore, Attempt = record.Number }, c.RestaurantId);
                 results.Add(new(c.Id, true, sent.Status, c.MailTest, false, null));
             }
             catch (PostGridException ex)
@@ -392,6 +403,11 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
         // Not going out after all: back to "not sent", so it shows up to print or mail again. A card that had gone
         // before this send stays "sent" by that earlier send: only this latest attempt is called off.
         if (c.MailStatus == MailStatuses.Cancelled) await history.RestoreSentAsync(c, c.MailId, ct);
+        // A free card that was called off is free again: the use goes back, and so does the credit that paid for it.
+        if (c.MailStatus == MailStatuses.Cancelled && me.GroupId is int cancelledFor
+            && await db.GroupCredits.AsNoTracking().FirstOrDefaultAsync(x => x.Key == $"free-mail:{c.MailId}", ct) is { } paid
+            && await freeUses.AddAsync(cancelledFor, FreeKinds.Mail, 1, FreeWhys.Returned, "The card was cancelled before printing", me.DisplayName, me.Id, $"mail-back:{c.MailId}", $"card {c.Id}", ct) is not null)
+            db.GroupCredits.Add(new GroupCredit { GroupId = cancelledFor, AmountCents = -paid.AmountCents, Kind = CreditKinds.TakenBack, Details = $"Free mailed card cancelled: card {c.Id}", CreatedBy = me.DisplayName, CreatedByUserId = me.Id, Key = $"free-mail-back:{c.MailId}" });
         var entry = Activity(c, me, ActivityKind.MailCancelled, text: "Mailing cancelled before printing, so it is not billed. The card is waiting to be sent again.");
         c.LastActivityAt = entry.CreatedAt;
         await db.SaveChangesAsync(ct);

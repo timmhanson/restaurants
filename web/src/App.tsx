@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { isNewVersionReady } from './api/client'
 import { flush, installTracking, track } from './api/tracker'
 import { useAuth } from './auth/AuthContext'
+import OldAddressBanner from './components/OldAddressBanner'
 import { Spinner } from './components/ui'
 import LoginPage from './pages/LoginPage'
 import ContactPage from './public/ContactPage'
@@ -55,6 +56,7 @@ export default function App() {
   if (!user || OPEN_TO_ALL.includes(location.pathname)) {
     return (
       <>
+        <OldAddressBanner />
         <Tracking signedIn={Boolean(user)} />
         <Routes>
           <Route path="/" element={<HomePage />} />
@@ -72,8 +74,11 @@ export default function App() {
     )
   }
   return (
-    <Suspense fallback={<Spinner label="Loading…" />}>
-      <SignedInApp />
-    </Suspense>
+    <>
+      <OldAddressBanner />
+      <Suspense fallback={<Spinner label="Loading…" />}>
+        <SignedInApp />
+      </Suspense>
+    </>
   )
 }

@@ -58,6 +58,7 @@ export default function Layout() {
         { to: '/all-restaurants', label: 'Restaurants', show: true },
         { to: '/people', label: 'People', show: true },
         { to: '/requests', label: 'Requests', show: true, count: requestsWaiting },
+        { to: '/defaults', label: 'New Group Defaults', show: true },
         { to: '/reports', label: 'Reports', show: true, section: 'Insight' },
         { to: '/system-billing', label: 'Billing', show: true },
         { to: '/activity', label: 'Activity Log', show: true },

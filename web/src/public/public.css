@@ -37,7 +37,9 @@
 .mk-btn:disabled { opacity: 0.6; cursor: default; transform: none; }
 
 /* ---- The bar across the top ---- */
-.mk-nav { position: fixed; inset: 0 0 auto 0; z-index: 50; transition: background 0.25s ease, box-shadow 0.25s ease; }
+/* It stays at the top as the page scrolls, and the page's first section slides up under it. */
+.mk > main { margin-top: -68px; }
+.mk-nav { position: sticky; top: 0; z-index: 50; transition: background 0.25s ease, box-shadow 0.25s ease; }
 .mk-nav.solid { background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(10px); box-shadow: 0 1px 0 var(--mk-line), 0 8px 24px rgba(10, 37, 64, 0.06); }
 .mk-nav-row { display: flex; align-items: center; gap: 1.25rem; height: 68px; }
 .mk-brand { display: flex; align-items: center; gap: 0.65rem; }

@@ -563,13 +563,13 @@ public class GroupCredit
 
 public static class CreditKinds
 {
-    public const string Check = "check", Correction = "correction", Bonus = "bonus", Other = "other", TakenBack = "takenback", Applied = "applied", Returned = "returned";
+    public const string Check = "check", Correction = "correction", Bonus = "bonus", Other = "other", TakenBack = "takenback", Applied = "applied", Returned = "returned", Free = "free";
     /// <summary>The reasons a System Administrator can give a credit for.</summary>
     public static readonly string[] Given = [Check, Correction, Bonus, Other];
     public static string Label(string kind) => kind switch
     {
         Check => "Check received", Correction => "Correction", Bonus => "Welcome bonus", Other => "Other credit", TakenBack => "Credit taken back",
-        Applied => "Used on a bill", Returned => "Returned from a cancelled bill", _ => kind
+        Applied => "Used on a bill", Returned => "Returned from a cancelled bill", Free => "A free mailed card", _ => kind
     };
 }
 
@@ -794,6 +794,8 @@ public class AiRequest
     public string Model { get; set; } = "";
     /// <summary>What the group is charged for it, in tenths of a cent. 0 for a request that failed.</summary>
     public int PriceMills { get; set; }
+    /// <summary>One of the group's free uses: answered, and not charged for.</summary>
+    public bool Free { get; set; }
     public bool WantEmail { get; set; }
     /// <summary>ok or failed.</summary>
     public string Outcome { get; set; } = "";
@@ -1025,4 +1027,40 @@ public class SignUp
     public DateTime? CompletedAt { get; set; }
     public int? GroupId { get; set; }
     public int? UserId { get; set; }
+}
+
+/// <summary>
+/// One line in a group's account of free uses (see Services.FreeUses): above zero for free uses given (a trial, or by
+/// a System Administrator), below zero for one used or for some taken back. Lines are never changed or removed.
+/// </summary>
+public class FreeUse
+{
+    public int Id { get; set; }
+    public int GroupId { get; set; }
+    /// <summary>What is free: a press of the assistant, or a card mailed for the group (FreeKinds).</summary>
+    public string Kind { get; set; } = FreeKinds.Assistant;
+    public int Amount { get; set; }
+    /// <summary>Why the line is there (FreeWhys): a trial, given, taken back, used, or returned when a card was cancelled.</summary>
+    public string Why { get; set; } = FreeWhys.Given;
+    /// <summary>In the System Administrator's words when they gave or took back; otherwise what it was used on. The group does not see this.</summary>
+    public string Reason { get; set; } = "";
+    /// <summary>What a use was for: "card 12" or "request abc".</summary>
+    public string? About { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public string CreatedBy { get; set; } = "";
+    public int? CreatedByUserId { get; set; }
+    /// <summary>So the same line cannot be recorded twice.</summary>
+    public string Key { get; set; } = "";
+}
+
+public static class FreeKinds
+{
+    public const string Assistant = "assistant", Mail = "mail";
+    public static bool Is(string? kind) => kind is Assistant or Mail;
+    public static string Label(string kind, int n) => kind == Mail ? (n == 1 ? "free mailed card" : "free mailed cards") : (n == 1 ? "free use of the assistant" : "free uses of the assistant");
+}
+
+public static class FreeWhys
+{
+    public const string Trial = "trial", Given = "given", TakenBack = "takenback", Used = "used", Returned = "returned";
 }

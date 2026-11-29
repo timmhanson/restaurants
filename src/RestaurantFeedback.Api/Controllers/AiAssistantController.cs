@@ -27,7 +27,7 @@ namespace RestaurantFeedback.Api.Controllers;
 [ApiController]
 [Route("api/ai")]
 [Authorize]
-public class AiAssistantController(AppDbContext db, CurrentUserProvider users, IGroupSettingsStore settingsStore, IAiDrafter drafter, AiLedger ledger, AiOptions options, AuditService audit) : ControllerBase
+public class AiAssistantController(AppDbContext db, CurrentUserProvider users, IGroupSettingsStore settingsStore, IAiDrafter drafter, AiLedger ledger, AiOptions options, AuditService audit, FreeUses freeUses, SiteMailing siteMailing) : ControllerBase
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -41,6 +41,9 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
     public static List<AiLevelDto> Levels(AiLevel? max = null) =>
         AiLevels.All.Select(l => new AiLevelDto(l.Id, l.Label, l.Says, l.PriceMills, AiLevels.Price(l.PriceMills)) { Allowed = max is null || AiLevels.Within(l, max) }).ToList();
 
+    /// <summary>The group must have a payment method saved (the site's rule, or its own) and has none.</summary>
+    private bool MustPayFirst(GroupBilling? b) => (b?.RequirePayMethod ?? siteMailing.Billing.RequirePaymentMethod) && b?.PayMethodId is null;
+
     private Task<GroupBilling?> Row(int groupId, CancellationToken ct) => db.GroupBilling.FirstOrDefaultAsync(b => b.GroupId == groupId, ct);
 
     /// <summary>Whether the card form shows the assistant for this restaurant, and what a press costs. It never says why it is off.</summary>
@@ -50,9 +53,14 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
         var me = await users.GetAsync();
         var off = new AiConfigDto(false, null, 0, null, []);
         if (me.GroupId is not int groupId || !me.CanAccessRestaurant(restaurantId) || !drafter.Configured || !me.Has(ManagerPermission.UseAiAssistant)) return off;
-        var rules = AiPolicy.For(await Row(groupId, ct), options);
+        var billing = await Row(groupId, ct);
+        var rules = AiPolicy.For(billing, options);
         if (!rules.On) return off;
-        return new AiConfigDto(true, rules.Level.Label, rules.Level.PriceMills, AiLevels.Price(rules.Level.PriceMills), Faces(await settingsStore.GetAsync(groupId, ct)));
+        var freeLeft = await freeUses.LeftAsync(groupId, FreeKinds.Assistant, ct);
+        return new AiConfigDto(true, rules.Level.Label, rules.Level.PriceMills, AiLevels.Price(rules.Level.PriceMills), Faces(await settingsStore.GetAsync(groupId, ct)))
+        {
+            FreeLeft = freeLeft, NeedsPayMethod = freeLeft == 0 && MustPayFirst(billing)
+        };
     }
 
     [HttpPost("process")]
@@ -72,7 +80,7 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
             if (earlier.GroupId != groupId || earlier.Outcome != AiOutcomes.Ok || earlier.ResultJson is null)
                 return BadRequest(new { message = "That try did not finish. Press Process again." });
             var before = JsonSerializer.Deserialize<AiFields>(earlier.ResultJson, Json)!;
-            return new AiProcessResponse(key, earlier.PriceMills, AiLevels.Price(earlier.PriceMills), before, earlier.Offer, faces);
+            return new AiProcessResponse(key, earlier.PriceMills, earlier.Free ? "free" : AiLevels.Price(earlier.PriceMills), before, earlier.Offer, faces);
         }
 
         var text = req.Text.Trim();
@@ -83,8 +91,16 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
         if (restaurant is null) return NotFound();
 
         var level = rules.Level;
+        // A free use if the group has any left (a trial, or given by the System Administrator). After those, a press is
+        // charged to the group's bill, which needs a way to pay on file wherever the group must have one.
+        var isFree = await freeUses.LeftAsync(groupId, FreeKinds.Assistant, ct) > 0;
+        if (!isFree && MustPayFirst(await Row(groupId, ct)))
+        {
+            await audit.LogAsync(me, "AiAssistantNeedsPayMethod", "Group", groupId, new { Level = level.Label }, restaurant.Id);
+            return BadRequest(new { code = "NeedsPayMethod", message = "Your investment group\u2019s free uses of the assistant are used up. To keep using it, an administrator adds a payment method on Billing. Until then, fill in the card yourself." });
+        }
         var (_, used) = await ledger.ThisMonthAsync(groupId, ct);
-        if (used + level.PriceMills > rules.LimitCents * 10)
+        if (!isFree && used + level.PriceMills > rules.LimitCents * 10)
         {
             await audit.LogAsync(me, "AiAssistantOverLimit", "Group", groupId, new { UsedMills = used, rules.LimitCents, Level = level.Label }, restaurant.Id);
             return BadRequest(new
@@ -132,7 +148,8 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
         var offer = faces[mood - 1].Reward;
 
         entry.Outcome = AiOutcomes.Ok;
-        entry.PriceMills = level.PriceMills;
+        isFree = isFree && await freeUses.AddAsync(groupId, FreeKinds.Assistant, -1, FreeWhys.Used, "A press of Process", me.DisplayName, me.Id, $"ai:{key}", $"request {key}", ct) is not null;
+        (entry.PriceMills, entry.Free) = (isFree ? 0 : level.PriceMills, isFree);
         (entry.InputTokens, entry.OutputTokens) = (answer.InputTokens, answer.OutputTokens);
         entry.CostMicros = (int)Math.Round(answer.InputTokens * level.InMicrosPerToken + answer.OutputTokens * level.OutMicrosPerToken);
         entry.ResultJson = JsonSerializer.Serialize(fields, Json);
@@ -140,8 +157,8 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
         (entry.Reason, entry.Mood, entry.Offer) = (fields.Reason, mood, offer);
         db.AiRequests.Add(entry);
         await db.SaveChangesAsync(ct);
-        await audit.LogAsync(me, "AiAssistantUsed", "AiRequest", entry.Id, new { Level = level.Label, ChargedCents = level.PriceMills / 10m, Face = mood, Reward = offer }, restaurant.Id);
-        return new AiProcessResponse(key, level.PriceMills, AiLevels.Price(level.PriceMills), fields, offer, faces);
+        await audit.LogAsync(me, "AiAssistantUsed", "AiRequest", entry.Id, new { Level = level.Label, ChargedCents = entry.PriceMills / 10m, Free = isFree, Face = mood, Reward = offer }, restaurant.Id);
+        return new AiProcessResponse(key, entry.PriceMills, isFree ? "free" : AiLevels.Price(level.PriceMills), fields, offer, faces);
     }
 
     // ---- The group's own settings and its record of requests ------------------------------------------------------

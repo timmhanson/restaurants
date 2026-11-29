@@ -100,6 +100,11 @@ public record GroupTerms(int CostCents, int FeeCents, int LimitCents, bool HasPa
     /// </summary>
     public int CreditCents { get; init; }
     /// <summary>
+    /// Cards the group can still have mailed free (a trial, or given by the System Administrator). Their worth is
+    /// counted in CreditCents, because each one is paid for with a credit of the card's price when it is mailed.
+    /// </summary>
+    public int FreeCards { get; init; }
+    /// <summary>
     /// A payment method is required and the group has none, so it mails on its credit: only as many cards as the
     /// credit covers.
     /// </summary>
@@ -172,11 +177,13 @@ public class MailLedger(AppDbContext db, SiteMailing site)
         // Whether cards can be mailed, and whether for real, can differ from restaurant to restaurant in the group.
         var rules = (await db.Restaurants.AsNoTracking().Where(r => r.GroupId == groupId && r.IsActive).ToListAsync(ct)).Select(r => GroupPolicy.For(s, b, r)).ToList();
         var mailSwitch = GroupPolicy.Switch(b);
+        var freeCards = Math.Max(0, await db.FreeUses.Where(f => f.GroupId == groupId && f.Kind == FreeKinds.Mail).SumAsync(f => (int?)f.Amount, ct) ?? 0);
         return new GroupTerms(s.CostCents, b?.FeeCents ?? s.FeeCents, b?.MonthlyLimitCents ?? s.MonthlyLimitCents, b?.PayMethodId is not null, b?.RequirePayMethod ?? s.RequirePaymentMethod)
         {
             Enabled = mailSwitch == MailChoices.On || (mailSwitch == MailChoices.Each && rules.Any(x => x.MailOn)),
             AllTest = !rules.Any(x => x.MailOn && x.MailLive),
-            CreditCents = await SpendableCreditAsync(groupId, ct),
+            CreditCents = await SpendableCreditAsync(groupId, ct) + freeCards * (s.CostCents + (b?.FeeCents ?? s.FeeCents)),
+            FreeCards = freeCards,
             PrintFeeCents = s.ChargeHandPrintFee ? b?.FeeCents ?? s.FeeCents : 0
         };
     }

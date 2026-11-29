@@ -128,7 +128,7 @@ public class SystemAdminController(AppDbContext db, AppInfo app, IWebHostEnviron
         var signedUp = await db.SignUps.Where(s => s.CompletedAt >= signedUpSince).OrderByDescending(s => s.CompletedAt).Select(s => s.GroupName).ToListAsync();
         if (signedUp.Count > 0)
             attention.Add(new("info", $"{signedUp.Count} group{(signedUp.Count == 1 ? "" : "s")} signed up by {(signedUp.Count == 1 ? "itself" : "themselves")} in the last 14 days",
-                $"{string.Join(", ", signedUp.Take(5))}{(signedUp.Count > 5 ? " and more" : "")}. Having cards mailed and the assistant stay off for a new group until you switch them on: Edit the group.", "/groups"));
+                $"{string.Join(", ", signedUp.Take(5))}{(signedUp.Count > 5 ? " and more" : "")}. Each started with what New Group Defaults says. Edit a group to change what it may do or its free uses.", "/groups"));
         var never = people.Count(u => u.IsActive && u.LastLoginAt == null && u.CreatedAt < now.AddDays(-2));
         if (never > 0)
             attention.Add(new("medium", $"{never} {(never == 1 ? "person has" : "people have")} never signed in", "Their accounts were created more than two days ago.", "/people?status=never"));

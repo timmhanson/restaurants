@@ -452,6 +452,8 @@ public record PrintConfig(bool PostageAvailable, string PostageProvider, bool Ca
     public bool MailOnCredit { get; init; }
     /// <summary>The group's credit that is free to spend on more cards, in cents.</summary>
     public int MailCreditCents { get; init; }
+    /// <summary>Cards the group can still have mailed free. Their worth is part of MailCreditCents.</summary>
+    public int MailFreeCards { get; init; }
     /// <summary>
     /// What the group is billed for each card it prints itself for a stamp by hand, in cents (0 when nothing is).
     /// Charged once per card, at its first print.
@@ -779,7 +781,13 @@ public record AiLevelDto(string Id, string Label, string Says, int PriceMills, s
     public bool Allowed { get; init; } = true;
 }
 /// <param name="Enabled">The assistant can be used for this restaurant now. False hides its section on the card.</param>
-public record AiConfigDto(bool Enabled, string? Level, int PriceMills, string? Price, List<AiFaceDto> Faces);
+public record AiConfigDto(bool Enabled, string? Level, int PriceMills, string? Price, List<AiFaceDto> Faces)
+{
+    /// <summary>Presses the group still gets free. While there are some, a press is not charged.</summary>
+    public int FreeLeft { get; init; }
+    /// <summary>The free uses are gone and the group has no payment method where it must have one: Process is not offered.</summary>
+    public bool NeedsPayMethod { get; init; }
+}
 /// <param name="WantEmail">No longer a choice: an email to the guest is always drafted (it costs nothing extra). Kept so older copies of the site still work.</param>
 public record AiProcessRequest([Required, MaxLength(64)] string RequestKey, int RestaurantId, [Required, MaxLength(4000)] string Text, bool WantEmail = true);
 /// <summary>What the assistant filled in. CouponOffer is the reward its face stands for.</summary>
@@ -910,7 +918,11 @@ public record SiteMailStatement(string Month, List<string> Months, List<SiteMail
 public record PublicAiLevel(string Name, string Says, int PriceMills, string Price);
 /// <summary>What a group is charged, as the site is set now. One price per card: never the split behind it.</summary>
 public record PublicPrices(int MailedCents, int PrintCents, List<PublicAiLevel> Assistant, int AssistantMonthlyLimitCents, int DesignTries, decimal CardFeePercent, decimal BankFeePercent);
-public record PublicSiteDto(string Name, string Company, string CompanyUrl, string ContactEmail, bool SignUpOpen, PublicPrices Prices);
+public record PublicSiteDto(string Name, string Company, string CompanyUrl, string ContactEmail, bool SignUpOpen, PublicPrices Prices)
+{
+    public int FreeMailedCards { get; init; }
+    public int FreeAssistantUses { get; init; }
+}
 /// <summary>Website is a field nobody sees on the page: only a robot fills it in.</summary>
 public record ContactRequestIn([Required, MaxLength(120)] string Name, [Required, MaxLength(200)] string Email, [MaxLength(160)] string? Company, [MaxLength(40)] string? Phone,
     [MaxLength(20)] string? Restaurants, [MaxLength(40)] string? Topic, [Required, MaxLength(4000)] string Message, [MaxLength(200)] string? Website = null);
@@ -930,3 +942,11 @@ public record SignUpDto(int Id, DateTime At, string Email, string DisplayName, s
 public record RequestsDto(List<ContactRequestDto> Contact, List<SignUpDto> SignUps, int Waiting, bool SignUpSwitchedOn, bool SignUpOpen, bool EmailWorks, string SalesEmail);
 public record ContactRequestUpdate(bool Handled, [MaxLength(2000)] string? Note);
 public record SignUpSwitch(bool On);
+
+// ---- New Group Defaults, and a group's free uses ----
+/// <summary>MailedCardCents is what a mailed card costs a group now, to show what a free one is worth.</summary>
+public record NewGroupDefaultsDto(Services.NewGroupDefaults Defaults, int MailedCardCents, bool PayMethodRequired);
+public record FreeUseDto(int Id, DateTime At, string Kind, int Amount, string Why, string Reason, string? About, string By);
+public record GroupFreeUsesDto(int GroupId, int AssistantLeft, int MailLeft, int MailedCardCents, List<FreeUseDto> Lines);
+/// <summary>Change: how many to give (above zero) or take back (below zero). Reason: in the System Administrator's words.</summary>
+public record FreeUseChange([Required] string Kind, int Change, [Required, MinLength(5), MaxLength(300)] string Reason, [Required, MaxLength(80)] string Key);
