@@ -75,9 +75,9 @@
 .mk-reveal.in { opacity: 1; transform: none; }
 
 /* ---- Hero ---- */
-.mk-hero { position: relative; overflow: hidden; padding: 7.6rem 0 6.2rem; color: #fff; background: radial-gradient(1000px 560px at 82% -8%, #1f74cc 0%, transparent 62%), radial-gradient(700px 500px at -10% 110%, #0d4f93 0%, transparent 60%), linear-gradient(165deg, #071d33 0%, var(--mk-navy-2) 100%); }
+.mk-hero { position: relative; overflow: hidden; padding: clamp(5.2rem, 10vh, 7.6rem) 0 clamp(3.4rem, 7.5vh, 5.5rem); color: #fff; background: radial-gradient(1000px 560px at 82% -8%, #1f74cc 0%, transparent 62%), radial-gradient(700px 500px at -10% 110%, #0d4f93 0%, transparent 60%), linear-gradient(165deg, #071d33 0%, var(--mk-navy-2) 100%); }
 .mk-hero::after { content: ''; position: absolute; inset: 0; background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px); background-size: 26px 26px; mask-image: linear-gradient(180deg, #000 0%, transparent 85%); pointer-events: none; }
-.mk-hero-grid { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 2.8rem; align-items: center; }
+.mk-hero-grid { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); gap: clamp(2rem, 4vw, 3.5rem); align-items: center; }
 .mk-hero h1 { font-size: clamp(2.3rem, 4.3vw, 3.5rem); font-weight: 850; letter-spacing: -0.035em; line-height: 1.04; }
 .mk-hero h1 em { font-style: normal; color: #ffc857; }
 .mk-hero-say { margin-top: 1.1rem; font-size: 1.12rem; color: rgba(255, 255, 255, 0.82); max-width: 34rem; }
@@ -87,8 +87,10 @@
 .mk-pill { display: inline-flex; align-items: center; gap: 0.5rem; margin-bottom: 1.3rem; padding: 0.35rem 0.85rem 0.35rem 0.4rem; border-radius: 999px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.18); font-size: 0.86rem; color: #fff; }
 .mk-pill b { padding: 0.12rem 0.55rem; border-radius: 999px; background: var(--mk-amber); color: #231a02; font-size: 0.74rem; letter-spacing: 0.04em; text-transform: uppercase; }
 
-/* ---- The first screen: the pitch, and every benefit at a glance ---- */
+/* ---- The first screen: the pitch and the card guests receive ---- */
 .mk-hero-pitch { min-width: 0; }
+.mk-hero-card { min-width: 0; }
+.mk-hero-card .mk-stage { width: 100%; max-width: 650px; margin: 0 auto; padding: 0.4rem 0 2.2rem; }
 .mk-benefits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem; }
 .mk a.mk-benefit, .mk-benefit { display: flex; flex-direction: column; gap: 0.55rem; padding: 1rem 1.05rem 1.05rem; border-radius: 16px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.16); color: #fff; text-decoration: none; backdrop-filter: blur(6px); transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease; animation: mk-rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
 .mk-benefit:nth-child(2) { animation-delay: 0.06s; } .mk-benefit:nth-child(3) { animation-delay: 0.12s; } .mk-benefit:nth-child(4) { animation-delay: 0.18s; }
@@ -377,10 +379,9 @@
 .mk-footer-end { margin-top: 3rem; padding-top: 1.3rem; border-top: 1px solid rgba(255, 255, 255, 0.12); font-size: 0.85rem; color: rgba(255, 255, 255, 0.5); }
 
 @media (max-width: 980px) {
-  .mk-hero { padding-top: 7.5rem; }
+  .mk-hero { padding-top: 6.5rem; }
   .mk-hero-grid, .mk-journey, .mk-ai, .mk-contact, .mk-calc { grid-template-columns: 1fr; }
   .mk-stage { max-width: 560px; margin: 0 auto; width: 100%; }
-  .mk-stage.small { margin: 1.4rem 0 0; }
   .mk-hero-grid { gap: 2rem; }
   .mk-chip-float.one { left: 0; }
   .mk-chip-float.two { right: 0; }
@@ -398,17 +399,16 @@
   .mk-stats, .mk-time, .mk-grid, .mk-prices, .mk-calc-out, .mk-footer-grid { grid-template-columns: 1fr; }
   .mk-form .two { grid-template-columns: 1fr; }
   .mk-chip-float { display: none; }
-  /* On a phone the benefits come straight after the buttons, so they are on the first screen; the card moves below them. */
-  .mk-hero { padding: 5.5rem 0 5rem; }
-  .mk-hero-grid { gap: 0; }
-  .mk-hero-pitch { display: contents; }
-  .mk-hero h1 { font-size: 2.1rem; }
-  .mk-hero-say { margin-top: 0.7rem; font-size: 1rem; line-height: 1.45; }
-  .mk-hero .mk-hero-cta { flex-wrap: nowrap; gap: 0.5rem; margin-top: 1.1rem; }
-  .mk-hero .mk-hero-cta .mk-btn { flex: 1 1 0; min-width: 0; padding: 0.75rem 0.5rem; font-size: 0.94rem; }
-  .mk-benefits { order: 1; margin-top: 1.2rem; }
-  .mk-hero-points { order: 2; margin-top: 1.3rem; }
-  .mk-stage.small { order: 3; margin-top: 1.2rem; }
+  /* On phones the card follows the message and stacked actions, so the product itself appears before the fold. */
+  .mk-hero { padding: 5rem 0 3.5rem; }
+  .mk-hero-grid { gap: 1.2rem; }
+  .mk-hero h1 { font-size: clamp(1.9rem, 8.2vw, 2.25rem); }
+  .mk-hero-say { margin-top: 0.7rem; font-size: 1rem; line-height: 1.4; }
+  .mk-hero .mk-hero-cta { flex-direction: column; align-items: stretch; gap: 0.55rem; margin-top: 1rem; }
+  .mk-hero .mk-hero-cta .mk-btn { width: 100%; min-height: 46px; padding: 0.65rem 0.8rem; font-size: 0.96rem; }
+  .mk-hero-points { margin-top: 0.9rem; gap: 0.35rem 0.8rem; font-size: 0.88rem; }
+  .mk-hero-card .mk-stage { max-width: 380px; padding: 0 0 1.9rem; }
+  .mk-hero-card .mk-flip-say { bottom: 0.15rem; }
   .mk-benefit-say { display: none; }
   .mk-track { grid-template-columns: repeat(3, 1fr); }
   .mk-track .first { display: none; }
@@ -425,10 +425,26 @@
   .mk-track { font-size: 0.64rem; }
   .mk-minifaces span { width: 1.5rem; height: 1.5rem; font-size: 0.95rem; }
   .mk-minifaces em { margin-left: 0; }
-  .mk-stage.small .mk-card3d { width: 132px; }
   .mk-faces { gap: 0.25rem; }
   .mk-facebtn small { display: none; }
   .mk-table th, .mk-table td { padding: 0.7rem 0.75rem; }
+}
+@media (min-width: 981px) and (max-height: 850px) {
+  .mk-hero { padding-top: clamp(4.7rem, 9vh, 6.4rem); padding-bottom: clamp(2.8rem, 6vh, 4.5rem); }
+  .mk-hero h1 { font-size: clamp(2.35rem, 3.8vw, 3.25rem); }
+  .mk-hero-say { margin-top: 0.85rem; }
+  .mk-hero-cta { margin-top: 1.15rem; }
+  .mk-hero-card .mk-stage { padding-top: 0; padding-bottom: 1.7rem; }
+}
+@media (max-width: 640px) and (max-height: 740px) {
+  .mk-hero { padding-top: 4.45rem; padding-bottom: 2.6rem; }
+  .mk-hero-grid { gap: 0.8rem; }
+  .mk-hero h1 { font-size: 1.9rem; }
+  .mk-hero-say { margin-top: 0.5rem; font-size: 0.94rem; }
+  .mk-hero .mk-hero-cta { gap: 0.4rem; margin-top: 0.75rem; }
+  .mk-hero .mk-hero-cta .mk-btn { min-height: 42px; padding: 0.5rem 0.7rem; }
+  .mk-hero-points { margin-top: 0.65rem; }
+  .mk-hero-card .mk-stage { max-width: 310px; padding-bottom: 1.5rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .mk-reveal { opacity: 1; transform: none; transition: none; }

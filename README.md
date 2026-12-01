@@ -562,11 +562,10 @@ company's name is a link to granarysoftware.com: `web/src/components/Brand.tsx`)
 Somebody who is not signed in sees the public pages (`web/src/public`), which load without the rest of the site
 (`SignedInApp.tsx` is fetched only after signing in):
 
-- **Home** (`/`): the first screen is the headline, the way to sign up, and every benefit at a glance (`BenefitBoard`:
-  the time saved, how easy it is, tracking and follow-up, the assistant, reports, verified addresses), each a tile that
-  leads to its part of the page; the card itself is a small corner piece. On a phone the tiles come straight after the
-  buttons. Below: the mailing done for the restaurant; a comparison of the time a card takes by hand and here (our own
-  estimates, said to be so); the assistant shown working on made-up guests; real screens.
+- **Home** (`/`): the first screen is the headline, the way to sign up, and the card a guest receives, which turns
+  over when clicked. Below: the mailing done for the restaurant; a comparison of the time a card takes by hand and
+  here (our own estimates, said to be so); the assistant shown working on made-up guests; real screens. (`BenefitBoard`,
+  a grid of benefit tiles for the first screen, is kept in `web/src/public/home` but not shown at present.)
 - **Prices** (`/prices`) reads `GET /api/public/site`, so it always shows what the site charges now: one price per
   card, never the split behind it, and never the names of the companies the site uses.
 - "How did this comment come in?" on Enter Card is each group's own list (`GroupSettings.CommentSources`), edited on

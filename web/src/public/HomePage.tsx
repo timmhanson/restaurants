@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import AssistantDemo from './home/AssistantDemo'
-import BenefitBoard from './home/BenefitBoard'
 import { BrowserFrame } from './home/Frame'
 import MailJourney from './home/MailJourney'
 import Postcard from './home/Postcard'
@@ -65,7 +64,7 @@ export default function HomePage() {
           <div className="mk-hero-pitch">
             <h1>Every guest deserves a <em>great comeback.</em></h1>
             <p className="mk-hero-say">
-              When a guest says something could have been better, type it in. A signed coupon card is printed, stamped and mailed for you, and the follow-up is tracked.
+              Turn a disappointing visit into a reason to return. Your team types what happened; we print and mail a signed coupon card, then track the follow-up.
             </p>
             <div className="mk-hero-cta">
               <Link to={start.to} className="mk-btn mk-btn-primary">{start.label}</Link>
@@ -76,9 +75,10 @@ export default function HomePage() {
               <li>No monthly fee</li>
               <li>{freeCards > 0 ? 'No payment method to start' : 'Free to set up'}</li>
             </ul>
-            <Postcard offer="a free dessert" small />
           </div>
-          <BenefitBoard mailed={mailed} />
+          <div className="mk-hero-card">
+            <Postcard offer="a free dessert" />
+          </div>
         </div>
       </section>
 
