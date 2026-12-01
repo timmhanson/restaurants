@@ -140,8 +140,14 @@ card; sending it from the site is not built yet.
   (`GroupBilling.AiMaxLevel`; levels above it are shown to the group as not offered, and lowering it brings the
   level in use down with it) and the most it may be charged in a month. Where the group
   decides, its administrators, and owners who hold `ManageAiAssistant`, switch it on or off on their Billing page
-  (`AiGroupPanel`, `PUT /api/ai/settings`), where they also choose the level and the reward for each face. Where it
-  is off, the section is simply not on the card form (`GET /api/ai/config`).
+  (`AiGroupPanel`, `PUT /api/ai/settings`), where they also choose the levels to offer and the reward for each face.
+  Where it is off, the section is simply not on the card form (`GET /api/ai/config`).
+- **One level or several** (`GroupBilling.AiLevels`, `AiRules.Levels`). A group ticks the levels its people may use,
+  at least one and none above the highest it is allowed. With one, Enter Card has the single **Process** button with
+  its price. With several, there is a button for each, with what it is good for and its price, the cheapest first and
+  marked out a little; the press says which level it wants (`AiProcessRequest.Level`), a level that is not offered is
+  refused, and a press that names none gets the cheapest. Lowering a group's highest level takes the ones above it
+  off its list.
 - **Levels and prices** (`AiLevels`): Quick (0.1¢ a request), Balanced (1.8¢) and Most thorough (3¢), which run on
   Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5. Groups see the labels and prices and "the assistant", never the
   company or the model; those names are on Connected Systems and Reports only. Prices are kept in tenths of a
@@ -556,8 +562,11 @@ company's name is a link to granarysoftware.com: `web/src/components/Brand.tsx`)
 Somebody who is not signed in sees the public pages (`web/src/public`), which load without the rest of the site
 (`SignedInApp.tsx` is fetched only after signing in):
 
-- **Home** (`/`): what it does, with the mailing done for the restaurant first; a comparison of the time a card takes by
-  hand and here (our own estimates, said to be so); the assistant shown working on made-up guests; real screens.
+- **Home** (`/`): the first screen is the headline, the way to sign up, and every benefit at a glance (`BenefitBoard`:
+  the time saved, how easy it is, tracking and follow-up, the assistant, reports, verified addresses), each a tile that
+  leads to its part of the page; the card itself is a small corner piece. On a phone the tiles come straight after the
+  buttons. Below: the mailing done for the restaurant; a comparison of the time a card takes by hand and here (our own
+  estimates, said to be so); the assistant shown working on made-up guests; real screens.
 - **Prices** (`/prices`) reads `GET /api/public/site`, so it always shows what the site charges now: one price per
   card, never the split behind it, and never the names of the companies the site uses.
 - "How did this comment come in?" on Enter Card is each group's own list (`GroupSettings.CommentSources`), edited on

@@ -32,7 +32,7 @@ function PretendQr() {
  * the designed front and the side with the apology, the reward and the guest's address. It turns over once by itself
  * so nobody misses the other side.
  */
-export default function Postcard({ offer }: { offer: string }) {
+export default function Postcard({ offer, small = false }: { offer: string; small?: boolean }) {
   const [flipped, setFlipped] = useState(false)
   const [tilt, setTilt] = useState<{ x: number; y: number } | null>(null)
   const touched = useRef(false)
@@ -51,7 +51,7 @@ export default function Postcard({ offer }: { offer: string }) {
   const turn = `rotateX(${tilt?.x ?? 4}deg) rotateY(${(flipped ? 180 : 0) + (tilt?.y ?? -9)}deg)`
 
   return (
-    <div className="mk-stage">
+    <div className={`mk-stage ${small ? 'small' : ''}`}>
       <div className="mk-chip-float one">
         <span className="dot">✓</span>
         <span>Mailed for you<small>Nothing printed at your end</small></span>
@@ -96,7 +96,7 @@ export default function Postcard({ offer }: { offer: string }) {
           </span>
         </span>
       </button>
-      <div className="mk-flip-say">Click the card to turn it over</div>
+      <div className="mk-flip-say">{small ? 'What lands in their mailbox. Click to turn it over.' : 'Click the card to turn it over'}</div>
     </div>
   )
 }

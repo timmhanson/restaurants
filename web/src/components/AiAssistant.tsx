@@ -49,6 +49,7 @@ export function AiCardPanel({ restaurantId, mood, onFilled, onMood }: {
   const [why, setWhy] = useState<string | null>(null)
   const [done, setDone] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [busyLevel, setBusyLevel] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { isGroupWide } = useAuth()
 
@@ -64,12 +65,18 @@ export function AiCardPanel({ restaurantId, mood, onFilled, onMood }: {
   const free = config.freeLeft ?? 0
   const cost = free > 0 ? 'free' : config.price
 
-  const process = async () => {
+  // The levels the group offers, cheapest first. With one there is a single Process button; with several, one for each.
+  const levels = config.levels ?? []
+  const several = levels.length > 1
+  const ready = !busy && text.trim().length >= 15
+
+  const process = async (level?: string) => {
     setBusy(true)
+    setBusyLevel(level ?? null)
     setError(null)
     try {
       // A key of its own for each press: if the same press is sent twice it is answered, and charged, once.
-      const answer = await api.post<AiProcessResponse>('/ai/process', { requestKey: crypto.randomUUID(), restaurantId, text })
+      const answer = await api.post<AiProcessResponse>('/ai/process', { requestKey: crypto.randomUUID(), restaurantId, text, level })
       setFaces(answer.faces)
       setWhy(answer.fields.moodWhy ?? null)
       setDone((n) => n + 1)
@@ -81,6 +88,7 @@ export function AiCardPanel({ restaurantId, mood, onFilled, onMood }: {
       api.get<AiConfig>(`/ai/config${qs({ restaurantId })}`).then(setConfig).catch(() => undefined)
     } finally {
       setBusy(false)
+      setBusyLevel(null)
     }
   }
 
@@ -91,8 +99,8 @@ export function AiCardPanel({ restaurantId, mood, onFilled, onMood }: {
         Type what happened in your own words, or paste the guest’s message, then press Process. The card below is filled in for you to check and correct before
         you save it, and an email to the guest is drafted at the bottom of the card.{' '}
         {free > 0
-          ? <>Your investment group has <strong>{free} free {free === 1 ? 'press' : 'presses'}</strong> left; after that each press costs {config.price}.</>
-          : <>Each press costs your investment group {config.price}.</>}
+          ? <>Your investment group has <strong>{free} free {free === 1 ? 'press' : 'presses'}</strong> left; after that each press costs {several ? 'what its level says' : config.price}.</>
+          : several ? <>Choose how carefully it should read: each press costs your investment group what the level says.</> : <>Each press costs your investment group {config.price}.</>}
       </p>
       {error && <Alert kind="error" onClose={() => setError(null)}>{error}</Alert>}
       <Field label="What happened">
@@ -105,8 +113,19 @@ export function AiCardPanel({ restaurantId, mood, onFilled, onMood }: {
             Your free presses are used up. To keep using the assistant,{' '}
             {isGroupWide ? <>save a payment method on <Link to="/billing">Billing</Link>.</> : 'your Investment Group Administrator saves a payment method on Billing.'} You can always fill in the card yourself.
           </span>
+        ) : several ? (
+          <div className="ai-levels" role="group" aria-label={`${done > 0 ? 'Process again' : 'Process'} with the assistant, at one of these levels`}>
+            {levels.map((l, i) => (
+              <button key={l.id} type="button" className={`ai-level ${i === 0 ? 'first' : ''}`} disabled={!ready} onClick={() => void process(l.id)}
+                aria-label={`Process at the ${l.label} level, ${free > 0 ? 'free' : l.price}`}>
+                <span className="ai-level-name">{busyLevel === l.id ? 'Reading…' : `${done > 0 ? 'Process again' : 'Process'} · ${l.label}`}</span>
+                <span className="ai-level-price">{free > 0 ? <>free <small>then {l.price}</small></> : l.price}</span>
+                <span className="ai-level-says">{l.says}</span>
+              </button>
+            ))}
+          </div>
         ) : (
-          <button type="button" className="btn btn-primary" onClick={() => void process()} disabled={busy || text.trim().length < 15}
+          <button type="button" className="btn btn-primary" onClick={() => void process(levels[0]?.id)} disabled={!ready}
             aria-label={`Process with the assistant, ${cost}`}>
             {busy ? 'Reading…' : done > 0 ? `Process again · ${cost}` : `Process · ${cost}`}
           </button>
@@ -193,7 +212,7 @@ export function AiGroupPanel() {
     api.get<AiUsageList>(`/ai/requests${qs({ month })}`).then(setUsage).catch(() => setUsage(null))
   }, [month])
 
-  const save = async (change: { on?: boolean; level?: string; rewards?: (string | null)[] }) => {
+  const save = async (change: { on?: boolean; level?: string; levels?: string[]; rewards?: (string | null)[] }) => {
     setBusy(true)
     setError(null)
     setSaved(false)
@@ -210,7 +229,8 @@ export function AiGroupPanel() {
   if (!s) return error ? <div className="panel"><h2>AI assistant</h2><Alert kind="error">{error}</Alert></div> : null
   // Nothing to show a group the assistant has not been offered to.
   if (!s.on && s.decidedBy === 'site') return null
-  const level = s.levels.find((l) => l.id === s.level)
+  const offered = s.levels.filter((l) => (s.offered ?? [s.level]).includes(l.id))
+  const level = offered[0] ?? s.levels.find((l) => l.id === s.level)
   const bySite = s.decidedBy === 'site'
   return (
     <div className="panel">
@@ -224,7 +244,8 @@ export function AiGroupPanel() {
       <div className="grid grid-4 stat-grid" style={{ marginBottom: '0.75rem' }}>
         <Stat value={s.usedRequests.toLocaleString()} label="requests this month" />
         <Stat value={aiDollars(s.usedMills)} label={`charged this month, of your ${dollars(s.limitCents)} limit`} warn={s.usedMills >= s.limitCents * 10} />
-        <Stat value={level?.price ?? '—'} label={`each request, at the ${level?.label ?? ''} level`} />
+        <Stat value={offered.length > 1 ? `${offered[0].price} to ${offered[offered.length - 1].price}` : level?.price ?? '—'}
+          label={offered.length > 1 ? 'each request, by the level chosen for it' : `each request, at the ${level?.label ?? ''} level`} />
       </div>
 
       <h3>On or off</h3>
@@ -237,15 +258,24 @@ export function AiGroupPanel() {
         </label>
       )}
 
-      <h3>Level</h3>
-      <div className="source-choice" role="radiogroup" aria-label="Level of the assistant">
-        {s.levels.map((l) => (
-          <label key={l.id} className={l.id === s.level ? 'selected' : ''} style={l.allowed ? undefined : { opacity: 0.55 }}>
-            <input type="radio" name="ai-level" checked={l.id === s.level} disabled={busy || !s.canChange || !l.allowed} onChange={() => void save({ level: l.id })} />
-            <span className="source-label">{l.label} · {l.price} a request</span>
-            <span className="source-hint">{l.allowed ? l.says : 'Not offered to your investment group. Ask the people who run the site.'}</span>
-          </label>
-        ))}
+      <h3>Levels to offer</h3>
+      <p className="muted" style={{ marginTop: 0 }}>
+        Tick one or more, for all your restaurants. With one, Enter Card has a single Process button. With several, whoever enters the card chooses a level each time, with its
+        description and price, the cheapest first.
+      </p>
+      <div className="source-choice" role="group" aria-label="Levels of the assistant offered on Enter Card">
+        {s.levels.map((l) => {
+          const on = offered.some((x) => x.id === l.id)
+          return (
+            <label key={l.id} className={on ? 'selected' : ''} style={l.allowed ? undefined : { opacity: 0.55 }}>
+              <input type="checkbox" checked={on} disabled={busy || !s.canChange || !l.allowed || (on && offered.length === 1)}
+                title={on && offered.length === 1 ? 'At least one level stays offered. To stop the assistant, switch it off above.' : undefined}
+                onChange={(e) => void save({ levels: s.levels.filter((x) => (x.id === l.id ? e.target.checked : offered.some((o) => o.id === x.id))).map((x) => x.id) })} />
+              <span className="source-label">{l.label} · {l.price} a request</span>
+              <span className="source-hint">{l.allowed ? l.says : 'Not offered to your investment group. Ask the people who run the site.'}</span>
+            </label>
+          )
+        })}
       </div>
 
       <h3>The reward each face stands for</h3>
@@ -267,7 +297,7 @@ export function AiGroupPanel() {
         Who can press Process is a permission, “Use the AI assistant”: administrators and owners can unless that has been switched off, managers only when it is
         given to them, and the shared team login never. It is set with the other permissions.
       </p>
-      {!s.canChange && <p className="muted small">Your investment group’s administrators choose the level and the rewards.</p>}
+      {!s.canChange && <p className="muted small">Your investment group’s administrators choose the levels and the rewards.</p>}
 
       <h3 style={{ marginTop: '1.25rem' }}>How it is being used</h3>
       <p className="muted">
@@ -497,8 +527,9 @@ export function AiGroupEditor({ groupId }: { groupId: number }) {
             {g.levels.map((l) => <option key={l.id} value={l.id}>{l.label} · {l.price} a request</option>)}
           </select>
         </Field>
-        <Field label="Level in use" hint="The group can change this itself, up to the highest level.">
-          <select value={g.level} disabled={busy} onChange={(e) => void save({ level: e.target.value })}>
+        <Field label="Levels offered on Enter Card" hint="The group ticks which levels its people choose from, up to the highest. Choosing one here makes it the only one offered.">
+          <select value={(g.offered ?? []).length > 1 ? '' : g.level} disabled={busy} onChange={(e) => { if (e.target.value) void save({ level: e.target.value }) }}>
+            {(g.offered ?? []).length > 1 && <option value="">Several: {g.levels.filter((l) => g.offered.includes(l.id)).map((l) => l.label).join(', ')}</option>}
             {g.levels.map((l, i) => <option key={l.id} value={l.id} disabled={i > g.levels.findIndex((x) => x.id === g.maxLevel)}>{l.label} · {l.price} a request</option>)}
           </select>
         </Field>

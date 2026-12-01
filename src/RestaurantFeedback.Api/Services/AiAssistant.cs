@@ -52,6 +52,20 @@ public static class AiLevels
     /// <summary>Whether a level is within the highest one allowed. Levels run from the cheapest to the most thorough.</summary>
     public static bool Within(AiLevel level, AiLevel max) => Array.IndexOf(All, level) <= Array.IndexOf(All, max);
 
+    /// <summary>The levels named in a group's list ("quick,balanced") that are within its highest, cheapest first. Empty when the list names none.</summary>
+    public static List<AiLevel> Offered(string? list, AiLevel max)
+    {
+        var ids = (list ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return All.Where(l => ids.Contains(l.Id) && Within(l, max)).ToList();
+    }
+
+    /// <summary>A list of levels as it is kept: their ids, cheapest first, with commas between.</summary>
+    public static string List(IEnumerable<AiLevel> levels) => string.Join(',', All.Where(levels.Contains).Select(l => l.Id));
+
+    /// <summary>"Quick", "Quick and Balanced", "Quick, Balanced and Most thorough".</summary>
+    public static string Names(IReadOnlyList<AiLevel> levels) =>
+        levels.Count <= 1 ? levels.FirstOrDefault()?.Label ?? "" : string.Join(", ", levels.Take(levels.Count - 1).Select(l => l.Label)) + " and " + levels[^1].Label;
+
     /// <summary>"3¢", "1.8¢", "0.1¢".</summary>
     public static string Price(int mills) => (mills / 10m).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "¢";
     /// <summary>Tenths of a cent to whole cents, half a cent and over rounding up: how a month's requests go onto a bill.</summary>
@@ -95,7 +109,14 @@ public static class AiMoods
 /// <param name="DecidedBy">"site" (the System Administrator's answer for the group) or "group" (left to the group).</param>
 /// <param name="Level">The level in use: the group's choice, brought down to Max when that is lower.</param>
 /// <param name="Max">The highest level the group may choose.</param>
-public record AiRules(bool On, string DecidedBy, AiLevel Level, int LimitCents, AiLevel Max);
+public record AiRules(bool On, string DecidedBy, AiLevel Level, int LimitCents, AiLevel Max)
+{
+    /// <summary>
+    /// The levels the group offers on Enter Card, from the cheapest to the dearest, never above Max and never none.
+    /// With more than one, whoever presses Process chooses among them; Level is then the cheapest.
+    /// </summary>
+    public IReadOnlyList<AiLevel> Levels { get; init; } = [Level];
+}
 
 public static class AiPolicy
 {
@@ -107,8 +128,14 @@ public static class AiPolicy
     {
         var max = AiLevels.Max(b?.AiMaxLevel);
         var chosen = AiLevels.Of(b?.AiLevel);
-        return new(b?.AiEnabled == true, GroupPolicy.Decides(b, GroupChoice.Ai) ? MailChoices.Group : MailChoices.Site, AiLevels.Within(chosen, max) ? chosen : max,
-            b?.AiMonthlyLimitCents ?? options.DefaultMonthlyLimitCents, max);
+        var one = AiLevels.Within(chosen, max) ? chosen : max;
+        var offered = AiLevels.Offered(b?.AiLevels, max);
+        if (offered.Count == 0) offered = [one];
+        return new(b?.AiEnabled == true, GroupPolicy.Decides(b, GroupChoice.Ai) ? MailChoices.Group : MailChoices.Site, offered.Count > 1 || !offered.Contains(one) ? offered[0] : one,
+            b?.AiMonthlyLimitCents ?? options.DefaultMonthlyLimitCents, max)
+        {
+            Levels = offered
+        };
     }
 }
 

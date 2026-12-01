@@ -499,7 +499,8 @@ export interface AiFace { level: number; face: string; label: string; meaning: s
 export interface AiLevelChoice { id: string; label: string; says: string; priceMills: number; price: string; allowed: boolean }
 /** Whether Enter Card shows the assistant for a restaurant, and what a press costs. */
 /** freeLeft: presses still free for the group. needsPayMethod: they are used up and a payment method must be saved before Process is offered again. */
-export interface AiConfig { enabled: boolean; level?: string | null; priceMills: number; price?: string | null; faces: AiFace[]; freeLeft: number; needsPayMethod: boolean }
+/** levels: what the group offers, cheapest first. More than one, and the person chooses which to use for each press. */
+export interface AiConfig { enabled: boolean; level?: string | null; priceMills: number; price?: string | null; faces: AiFace[]; freeLeft: number; needsPayMethod: boolean; levels: AiLevelChoice[] }
 export interface AiFields {
   guestFirstName?: string | null; guestLastName?: string | null; phone?: string | null; email?: string | null
   streetAddress?: string | null; city?: string | null; state?: string | null; zip?: string | null
@@ -511,6 +512,8 @@ export interface AiProcessResponse { requestKey: string; priceMills: number; pri
 export interface AiSettings {
   on: boolean; decidedBy: 'site' | 'group'; canChange: boolean; ready: boolean; level: string; levels: AiLevelChoice[]
   limitCents: number; usedMills: number; usedRequests: number; faces: AiFace[]; offers: string[]; maxLevel: string
+  /** The levels offered on Enter Card (ids), cheapest first. */
+  offered: string[]
 }
 export interface AiRequestRow {
   id: number; at: string; by: string; groupId: number; group?: string | null; restaurantId: number; restaurant: string; level: string; priceMills: number
@@ -533,7 +536,7 @@ export interface AiSite {
   configured: boolean; source: 'Saved in the site' | 'App settings' | 'None'; keyEnding?: string | null; savedAt?: string | null; savedBy?: string | null; canEnter: boolean
   levels: { id: string; label: string; model: string; priceMills: number; price: string; inPerMillion: number; outPerMillion: number }[]; defaultLimitCents: number
 }
-export interface AiGroupSettings { groupId: number; on: boolean; groupDecides: boolean; level: string; limitCents?: number | null; defaultLimitCents: number; usedMills: number; usedRequests: number; levels: AiLevelChoice[]; maxLevel: string
+export interface AiGroupSettings { groupId: number; on: boolean; groupDecides: boolean; level: string; offered: string[]; limitCents?: number | null; defaultLimitCents: number; usedMills: number; usedRequests: number; levels: AiLevelChoice[]; maxLevel: string
   /** Free card designs: how many the group may have (null: the usual number), the usual number, and how many it has used. */
   designTries?: number | null; defaultDesignTries: number; designsUsed: number }
 export interface AiUsageBucket { key: string; label: string; requests: number; charged: number; failed: number; notSaved: number; mills: number; costMicros: number }

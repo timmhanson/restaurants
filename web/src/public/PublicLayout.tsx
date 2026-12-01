@@ -90,7 +90,8 @@ export default function PublicLayout({ children, overHero = false, title }: { ch
     const target = id ? document.getElementById(id) : null
     if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' })
     else window.scrollTo(0, 0)
-  }, [location.pathname, location.hash])
+    // The key changes with every click, so pressing the same link again (after scrolling away) goes there again.
+  }, [location.pathname, location.hash, location.key])
   useEffect(() => {
     document.title = title ? `${title} · ${PRODUCT}` : `${PRODUCT}: coupon cards that bring guests back, mailed for you`
   }, [title])

@@ -686,6 +686,9 @@ namespace RestaurantFeedback.Api.Data.Migrations
                     b.Property<string>("AiLevel")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("AiLevels")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("AiMaxLevel")
                         .HasColumnType("TEXT");
 

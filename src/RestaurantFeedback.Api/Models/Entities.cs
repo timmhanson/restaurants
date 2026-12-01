@@ -415,6 +415,11 @@ public class GroupBilling
     public bool AiEnabled { get; set; }
     /// <summary>The level of the assistant the group chose (AiLevels); null is the usual one.</summary>
     public string? AiLevel { get; set; }
+    /// <summary>
+    /// The levels the group offers the people who press Process, as ids with commas between ("quick,balanced").
+    /// More than one, and Enter Card asks which to use each time. Null or empty: only AiLevel.
+    /// </summary>
+    public string? AiLevels { get; set; }
     /// <summary>The most the group may be charged for the assistant in a calendar month, in cents. Null uses the site's default.</summary>
     public int? AiMonthlyLimitCents { get; set; }
     /// <summary>The highest level of the assistant the group may choose, set by the System Administrator (AiLevels); null is the top one.</summary>

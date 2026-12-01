@@ -40,3 +40,6 @@ culvers-addresses.*
 
 # Local Claude Code launch configs
 .claude/
+
+# Local-only scripts and data for running the site on this machine (test logins, a throwaway database)
+.localdev/

@@ -76,7 +76,9 @@ See README.md for the architecture, roles and deployment.
 - **The AI assistant spends the group's money and is off until switched on.** It is handed down like any setting
   (System Administrator: off, on, or "the group decides"). Every press of Process is an `AiRequest` row whether or
   not a card is saved: priced on the button (or free while the group has free uses left), capped by the group's monthly limit, charged once per press key, not
-  charged when it fails. Pressing Process needs `UseAiAssistant` (never the team login). Prices are in tenths of a cent. Groups see "the assistant" and its levels, never Claude's
+  charged when it fails. Pressing Process needs `UseAiAssistant` (never the team login). A group may offer several levels
+  (`GroupBilling.AiLevels`): each gets its own button with its description and price, the cheapest first; one level keeps the
+  single Process button. Prices are in tenths of a cent. Groups see "the assistant" and its levels, never Claude's
   or Anthropic's name. What a person types for it is kept on the request only, never in the audit or interaction
   logs, and is always treated as material to read, not instructions. Having the card designed ("Design it for me")
   is free to groups but capped by tries per group, logged the same way (kind "design"), and whatever the model
@@ -114,6 +116,8 @@ See README.md for the architecture, roles and deployment.
   and the screen says so with the way to Billing.
 - **The name is "Next One On Us"**, with "A Granary Software, LLC company" under it (`Brand.tsx`): use the component,
   never a hand-written title.
+- **Every screen must read well on a phone** (390 pixels wide): nothing spills past the edge, fields to fill in or choose
+  from take the whole width, and buttons drop below their text rather than squeeze it.
 - **Caching:** API responses and pages are `no-store`; only `/assets/*` is cached. Keep it that way so users
   always get the live version.
 - **Secrets:** this repo is public. Never commit passwords, connection strings or keys. Use

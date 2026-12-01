@@ -173,4 +173,53 @@ public class TrialTests(ApiFactory factory)
             Assert.True((await site.PutAsJsonAsync("/api/system/billing/settings", billing)).IsSuccessStatusCode);
         }
     }
+
+    [Fact]
+    public async Task A_group_can_offer_several_levels_and_the_person_pressing_process_chooses()
+    {
+        var site = await factory.LoginAsync(ApiFactory.SuperAdminUser, ApiFactory.SuperAdminPassword);
+        var (groupId, admin, rid) = await NewGroupAsync(site, "Levels Test Group", "levels-admin");
+        async Task<AiConfigDto> Config() => (await admin.GetFromJsonAsync<AiConfigDto>($"/api/ai/config?restaurantId={rid}"))!;
+        async Task<AiSettingsDto> Offer(params string[] levels) =>
+            (await (await admin.PutAsJsonAsync("/api/ai/settings", new AiSettingsRequest(null, null, null, [.. levels]))).Content.ReadFromJsonAsync<AiSettingsDto>())!;
+        Task<HttpResponseMessage> Press(string key, string? level) => admin.PostAsJsonAsync("/api/ai/process", new AiProcessRequest(key, rid, Typed, true, level));
+        Assert.True((await admin.PutAsJsonAsync("/api/ai/settings", new AiSettingsRequest(true, null, null))).IsSuccessStatusCode);
+
+        // To begin with there is one level, so Enter Card has a single Process button.
+        var one = await Config();
+        Assert.Equal(["Balanced"], one.Levels.Select(l => l.Label));
+
+        // The group ticks more: they are offered cheapest first, each with its description and price.
+        var offered = await Offer("thorough", "quick", "balanced");
+        Assert.Equal(["quick", "balanced", "thorough"], offered.Offered);
+        var several = await Config();
+        Assert.Equal(["Quick", "Balanced", "Most thorough"], several.Levels.Select(l => l.Label));
+        Assert.Equal(["0.1¢", "1.8¢", "3¢"], several.Levels.Select(l => l.Price));
+        Assert.All(several.Levels, l => Assert.False(string.IsNullOrWhiteSpace(l.Says)));
+        // At least one level stays offered, and only real levels can be.
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/ai/settings", new AiSettingsRequest(null, null, null, []))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/ai/settings", new AiSettingsRequest(null, null, null, ["genius"]))).StatusCode);
+
+        // Each press uses the level that was pressed, and the request records it; with none named, the cheapest.
+        Assert.True((await Press("levels-1", "thorough")).IsSuccessStatusCode);
+        Assert.Equal("claude-opus-5-5", factory.Ai.LastModel);
+        Assert.True((await Press("levels-2", null)).IsSuccessStatusCode);
+        Assert.Equal("claude-haiku-5-5", factory.Ai.LastModel);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Equal(["thorough", "quick"], await db.AiRequests.Where(r => r.RequestKey.StartsWith("levels-")).OrderBy(r => r.Id).Select(r => r.Level).ToListAsync());
+        }
+
+        // A level the group does not offer is refused, whoever asks.
+        await Offer("quick", "balanced");
+        var refused = await Press("levels-3", "thorough");
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("Quick and Balanced", await refused.Content.ReadAsStringAsync());
+
+        // The System Administrator's highest level still rules: lowering it takes the dearer levels off the group's list.
+        Assert.True((await site.PutAsJsonAsync($"/api/system/groups/{groupId}/ai", new AiGroupRequest(null, null, null, null, MaxLevel: "quick"))).IsSuccessStatusCode);
+        Assert.Equal(["Quick"], (await Config()).Levels.Select(l => l.Label));
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PutAsJsonAsync("/api/ai/settings", new AiSettingsRequest(null, null, null, ["quick", "balanced"]))).StatusCode);
+    }
 }

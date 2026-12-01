@@ -236,6 +236,18 @@ td.num, th.num { text-align: right; }
 .role-choice legend { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 .role-choice .source-choice { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .source-panel { border: 1px solid var(--line); margin: 0 0 1rem; }
+/* Enter Card, when the group offers several levels of the assistant: one button each, cheapest first. */
+.ai-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.6rem; width: 100%; }
+.ai-level { display: grid; grid-template-columns: 1fr auto; gap: 0.2rem 0.6rem; align-items: baseline; text-align: left; padding: 0.7rem 0.85rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease; }
+.ai-level:hover:not(:disabled) { border-color: var(--accent); box-shadow: 0 2px 10px rgba(0, 93, 170, 0.12); }
+.ai-level:disabled { opacity: 0.55; cursor: default; }
+.ai-level-name { font-weight: 700; }
+.ai-level-price { font-weight: 700; white-space: nowrap; }
+.ai-level-price small { font-weight: 400; color: var(--muted); }
+.ai-level-says { grid-column: 1 / -1; font-size: 0.85rem; color: var(--muted); line-height: 1.35; }
+/* The cheapest, first in the row: a tint and a firmer edge, so it reads as the usual choice without shouting. */
+.ai-level.first { border-color: var(--accent); background: var(--info-bg); box-shadow: inset 0 0 0 1px var(--accent); }
+.ai-level.first .ai-level-name, .ai-level.first .ai-level-price { color: var(--accent); }
 .sources-row { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(8rem, 1.4fr) auto auto; gap: 0.4rem 0.5rem; align-items: center; margin-bottom: 0.4rem; }
 .sources-row .check { margin: 0; white-space: nowrap; font-size: 0.85rem; }
 @media (max-width: 720px) { .sources-row { grid-template-columns: 1fr 1fr; padding-bottom: 0.5rem; border-bottom: 1px solid var(--line); } }
@@ -338,6 +350,31 @@ details.audit-details summary { cursor: pointer; color: var(--accent); font-size
   .content { padding: 0.75rem; }
   .postcard-right .row { grid-template-columns: 1fr; }
   .user-name { display: none; }
+  /* The bar across the top: the name never pushes the buttons onto two lines. */
+  .topbar .brand { gap: 0.45rem; }
+  .topbar .brand > div { min-width: 0; }
+  .topbar .brand-title { font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar .logo-mark { width: 26px; height: 26px; }
+  .user-menu .btn { white-space: nowrap; }
+  /* Things to choose from take the whole width, one under another, instead of each being as wide as its words. */
+  .filters { gap: 0.5rem; }
+  .filters > label, .filters .field, .filters .field.wide { flex: 1 1 100%; min-width: 0; }
+  .filters > label input:not([type=checkbox]):not([type=radio]), .filters > label select, .filters .field input:not([type=checkbox]):not([type=radio]), .filters .field select { width: 100%; }
+  /* Needs your attention: the words first, then what can be done about them. */
+  .attention li { flex-wrap: wrap; row-gap: 0.4rem; }
+  .attention-text { flex: 1 1 calc(100% - 1.6rem); }
+  .attention li > .btn { margin-left: 1.45rem; }
+  .attention li > .btn + .btn { margin-left: 0; }
+  /* A heading with a button beside it lets the button drop below rather than squeeze the heading. */
+  .page-head { flex-wrap: wrap; row-gap: 0.4rem; }
+  .toggle { flex-wrap: wrap; }
+  .panel { padding: 0.9rem; }
+  h1 { font-size: 1.3rem; }
+  /* Something to press is tall enough for a thumb. */
+  .btn-sm { min-height: 32px; }
+  .sources-row { grid-template-columns: 1fr; }
+  .viewing-bar { flex-direction: column; align-items: stretch; text-align: left; }
+  .viewing-bar .btn { margin-left: 0; }
   .visit-panel .span2 { grid-column: auto; }
 }
 

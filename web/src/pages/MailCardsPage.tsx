@@ -48,12 +48,24 @@ function MailZone({ left, top, width, height, scale, children }: { left: number;
   )
 }
 
+/** The scale asked for, or less where the screen is too narrow for the card at that size (with the page's and the panel's margins). */
+function useFit(scale: number) {
+  const [width, setWidth] = useState(() => window.innerWidth)
+  useEffect(() => {
+    const on = () => setWidth(window.innerWidth)
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
+  return Math.min(scale, Math.max(0.3, (width - 72) / 600))
+}
+
 /**
  * One side of the card, drawn from the same HTML the printer receives, scaled to fit. With mailZones (the back), the
  * areas the mail house prints over are shaded: the guest's address and postage on the right, and a barcode strip.
  */
-export function Side({ html, label, scale = 0.56, mailZones = false }: { html: string; label: string; scale?: number; mailZones?: boolean }) {
-  // The card is 6.25 x 4.25 inches, 600 x 408 pixels at full size.
+export function Side({ html, label, scale: asked = 0.56, mailZones = false }: { html: string; label: string; scale?: number; mailZones?: boolean }) {
+  // The card is 6.25 x 4.25 inches, 600 x 408 pixels at full size. On a phone it is drawn smaller, so the whole card is in view.
+  const scale = useFit(asked)
   return (
     <figure style={{ margin: 0 }}>
       <div style={{ position: 'relative', width: 600 * scale, height: 408 * scale, overflow: 'hidden', border: '1px solid var(--border)', borderRadius: 4, background: '#fff' }}>

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import AssistantDemo from './home/AssistantDemo'
+import BenefitBoard from './home/BenefitBoard'
 import { BrowserFrame } from './home/Frame'
 import MailJourney from './home/MailJourney'
 import Postcard from './home/Postcard'
@@ -61,11 +62,10 @@ export default function HomePage() {
     <PublicLayout overHero>
       <section className="mk-hero">
         <div className="mk-wrap mk-hero-grid">
-          <div>
-            <div className="mk-pill"><b>New</b> An assistant that fills in the card for you</div>
+          <div className="mk-hero-pitch">
             <h1>Every guest deserves a <em>great comeback.</em></h1>
             <p className="mk-hero-say">
-              When a guest tells you something could have been better, type what they said. Next One On Us fills in a coupon card, prints it, stamps it and mails it to them for you, then reminds you to follow up.
+              When a guest says something could have been better, type it in. A signed coupon card is printed, stamped and mailed for you, and the follow-up is tracked.
             </p>
             <div className="mk-hero-cta">
               <Link to={start.to} className="mk-btn mk-btn-primary">{start.label}</Link>
@@ -76,14 +76,15 @@ export default function HomePage() {
               <li>No monthly fee</li>
               <li>{freeCards > 0 ? 'No payment method to start' : 'Free to set up'}</li>
             </ul>
+            <Postcard offer="a free dessert" small />
           </div>
-          <Postcard offer="a free dessert" />
+          <BenefitBoard mailed={mailed} />
         </div>
       </section>
 
       <div className="mk-wrap">
         <div className="mk-stats">
-          <div className="mk-stat"><b>About a minute</b><span>to enter a card, instead of a quarter of an hour by hand</span></div>
+          <div className="mk-stat"><b>{freeCards > 0 ? `${freeCards} free` : 'No monthly fee'}</b><span>{freeCards > 0 ? 'mailed cards to start, with no payment method needed' : 'and no contract: you pay for the cards you send'}</span></div>
           <div className="mk-stat"><b>{mailed}</b><span>a card, printed on both sides, stamped and mailed for you</span></div>
           <div className="mk-stat"><b>Zero</b><span>card stock to keep, stamps to buy or trips to the mailbox</span></div>
         </div>

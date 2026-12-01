@@ -74,7 +74,7 @@ public class OnboardingController(AppDbContext db, CurrentUserProvider users, IG
             restaurants.Select(r => new OnboardingRestaurant(r.Id, r.Name, r.StreetAddress, r.City, r.State, r.Zip, r.Phone)).ToList(), people,
             new OnboardingSending(GroupPolicy.Switch(billing), GroupPolicy.Decides(billing, GroupChoice.Mail), GroupPolicy.Mode(billing), terms.CostCents + terms.FeeCents, terms.PrintFeeCents,
                 terms.HasPayMethod, terms.PayRequired, GroupPolicy.SignatureForAll(billing)),
-            offered ? new OnboardingAssistant(ai.On, ai.DecidedBy == MailChoices.Group, ai.Level.Label, AiLevels.Price(ai.Level.PriceMills)) : null,
+            offered ? new OnboardingAssistant(ai.On, ai.DecidedBy == MailChoices.Group, AiLevels.Names(ai.Levels), (ai.Levels.Count > 1 ? "from " : "") + AiLevels.Price(ai.Levels[0].PriceMills)) : null,
             settings.CouponOffers, settings.ReasonCategories, row?.CompletedAt is { } done ? DateTime.SpecifyKind(done, DateTimeKind.Utc) : null);
     }
 

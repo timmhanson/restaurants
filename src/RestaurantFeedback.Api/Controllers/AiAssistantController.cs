@@ -59,7 +59,8 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
         var freeLeft = await freeUses.LeftAsync(groupId, FreeKinds.Assistant, ct);
         return new AiConfigDto(true, rules.Level.Label, rules.Level.PriceMills, AiLevels.Price(rules.Level.PriceMills), Faces(await settingsStore.GetAsync(groupId, ct)))
         {
-            FreeLeft = freeLeft, NeedsPayMethod = freeLeft == 0 && MustPayFirst(billing)
+            FreeLeft = freeLeft, NeedsPayMethod = freeLeft == 0 && MustPayFirst(billing),
+            Levels = rules.Levels.Select(l => new AiLevelDto(l.Id, l.Label, l.Says, l.PriceMills, AiLevels.Price(l.PriceMills))).ToList()
         };
     }
 
@@ -90,7 +91,10 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
         var restaurant = await db.Restaurants.AsNoTracking().FirstOrDefaultAsync(r => r.Id == req.RestaurantId && r.GroupId == groupId, ct);
         if (restaurant is null) return NotFound();
 
-        var level = rules.Level;
+        // The level asked for, when the group offers a choice; it must be one the group offers. Asked for none: the cheapest.
+        var level = string.IsNullOrWhiteSpace(req.Level) ? rules.Levels[0] : rules.Levels.FirstOrDefault(l => l.Id == req.Level.Trim());
+        if (level is null)
+            return BadRequest(new { message = $"That level is not offered by this investment group. Choose {(rules.Levels.Count == 1 ? rules.Levels[0].Label : "one of " + AiLevels.Names(rules.Levels))}." });
         // A free use if the group has any left (a trial, or given by the System Administrator). After those, a press is
         // charged to the group's bill, which needs a way to pay on file wherever the group must have one.
         var isFree = await freeUses.LeftAsync(groupId, FreeKinds.Assistant, ct) > 0;
@@ -170,7 +174,10 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
         var rules = AiPolicy.For(await Row(groupId, ct), options);
         var settings = await settingsStore.GetAsync(groupId, ct);
         var (requests, mills) = await ledger.ThisMonthAsync(groupId, ct);
-        return new AiSettingsDto(rules.On, rules.DecidedBy, CanChange(me), drafter.Configured, rules.Level.Id, Levels(rules.Max), rules.LimitCents, mills, requests, Faces(settings), settings.CouponOffers) { MaxLevel = rules.Max.Id };
+        return new AiSettingsDto(rules.On, rules.DecidedBy, CanChange(me), drafter.Configured, rules.Level.Id, Levels(rules.Max), rules.LimitCents, mills, requests, Faces(settings), settings.CouponOffers)
+        {
+            MaxLevel = rules.Max.Id, Offered = rules.Levels.Select(l => l.Id).ToList()
+        };
     }
 
     [HttpGet("settings")]
@@ -192,7 +199,7 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
         if (me.GroupId is not int groupId || !me.IsAdmin || !CanChange(me)) return Forbid();
         var row = await Row(groupId, ct);
         if (row is null) db.GroupBilling.Add(row = new GroupBilling { GroupId = groupId });
-        var before = new { On = row.AiEnabled, Level = AiLevels.Of(row.AiLevel).Label };
+        var before = new { On = row.AiEnabled, Levels = AiLevels.Names(AiPolicy.For(row, options).Levels) };
         if (req.On is bool on && on != row.AiEnabled)
         {
             if (!GroupPolicy.Decides(row, GroupChoice.Ai))
@@ -205,7 +212,19 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
             var max = AiLevels.Max(row.AiMaxLevel);
             if (!AiLevels.Within(AiLevels.Of(req.Level), max))
                 return StatusCode(403, new { message = $"The highest level this investment group can choose is {max.Label}. That is decided by the people who run the site." });
-            row.AiLevel = req.Level;
+            (row.AiLevel, row.AiLevels) = (req.Level, req.Level);
+        }
+        if (req.Levels is not null)
+        {
+            // The levels offered on Enter Card: any of those the group may use, and at least one.
+            var max = AiLevels.Max(row.AiMaxLevel);
+            if (req.Levels.Any(l => !AiLevels.Is(l))) return BadRequest(new { message = "Choose from the levels listed." });
+            var wanted = req.Levels.Distinct().Select(AiLevels.Of).ToList();
+            if (wanted.Count == 0) return BadRequest(new { message = "Keep at least one level, or switch the assistant off." });
+            if (wanted.Any(l => !AiLevels.Within(l, max)))
+                return StatusCode(403, new { message = $"The highest level this investment group can choose is {max.Label}. That is decided by the people who run the site." });
+            var offered = AiLevels.Offered(AiLevels.List(wanted), max);
+            (row.AiLevels, row.AiLevel) = (AiLevels.List(offered), offered[0].Id);
         }
         await db.SaveChangesAsync(ct);
         object? rewards = null;
@@ -219,7 +238,7 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
             await settingsStore.SaveAsync(groupId, settings, ct);
             rewards = AiMoods.All.Select((m, i) => new { m.Label, Reward = settings.AiRewards[i] });
         }
-        await audit.LogAsync(me, "AiAssistantSettingsChanged", "Group", groupId, new { before, after = new { On = row.AiEnabled, Level = AiLevels.Of(row.AiLevel).Label }, rewards });
+        await audit.LogAsync(me, "AiAssistantSettingsChanged", "Group", groupId, new { before, after = new { On = row.AiEnabled, Levels = AiLevels.Names(AiPolicy.For(row, options).Levels) }, rewards });
         return await SettingsNow(me, groupId, ct);
     }
 
@@ -329,7 +348,7 @@ public class SystemAiController(AppDbContext db, CurrentUserProvider users, IAiD
         var (requests, mills) = await ledger.ThisMonthAsync(id, ct);
         return new AiGroupDto(id, rules.On, rules.DecidedBy == MailChoices.Group, rules.Level.Id, row?.AiMonthlyLimitCents, options.DefaultMonthlyLimitCents, mills, requests, AiAssistantController.Levels())
         {
-            MaxLevel = rules.Max.Id, DesignTries = row?.AiDesignTries, DefaultDesignTries = options.DefaultDesignTries,
+            MaxLevel = rules.Max.Id, Offered = rules.Levels.Select(l => l.Id).ToList(), DesignTries = row?.AiDesignTries, DefaultDesignTries = options.DefaultDesignTries,
             DesignsUsed = await db.AiRequests.CountAsync(r => r.GroupId == id && r.Kind == AiKinds.Design && r.Outcome == AiOutcomes.Ok, ct)
         };
     }
@@ -348,21 +367,28 @@ public class SystemAiController(AppDbContext db, CurrentUserProvider users, IAiD
         if (req.DesignTries is < 0 or > 1000) return BadRequest(new { message = "Enter a number of free card designs from 0 to 1,000." });
         var row = await db.GroupBilling.FirstOrDefaultAsync(b => b.GroupId == id, ct);
         if (row is null) db.GroupBilling.Add(row = new GroupBilling { GroupId = id });
-        var before = new { On = row.AiEnabled, GroupDecides = GroupPolicy.Decides(row, GroupChoice.Ai), Level = AiLevels.Of(row.AiLevel).Label, Highest = AiLevels.Max(row.AiMaxLevel).Label, LimitCents = row.AiMonthlyLimitCents };
+        var before = new { On = row.AiEnabled, GroupDecides = GroupPolicy.Decides(row, GroupChoice.Ai), Levels = AiLevels.Names(AiPolicy.For(row, options).Levels), Highest = AiLevels.Max(row.AiMaxLevel).Label, LimitCents = row.AiMonthlyLimitCents };
         if (req.On is bool on) row.AiEnabled = on;
         if (req.MaxLevel is not null) row.AiMaxLevel = req.MaxLevel;
         if (req.GroupDecides is bool decides) row.GroupDecides = decides ? row.GroupDecides | GroupChoice.Ai : row.GroupDecides & ~GroupChoice.Ai;
-        if (req.Level is not null) row.AiLevel = req.Level;
-        // The level in use is never above the highest one allowed: lowering the highest brings it down with it.
+        // Setting one level here makes it the only one offered; the group can offer more again up to the highest.
+        if (req.Level is not null) (row.AiLevel, row.AiLevels) = (req.Level, req.Level);
+        // Nothing offered is ever above the highest level allowed: lowering the highest takes the dearer ones away.
         var highest = AiLevels.Max(row.AiMaxLevel);
         if (!AiLevels.Within(AiLevels.Of(row.AiLevel), highest)) row.AiLevel = highest.Id;
+        if (!string.IsNullOrEmpty(row.AiLevels))
+        {
+            var still = AiLevels.Offered(row.AiLevels, highest);
+            row.AiLevels = still.Count == 0 ? highest.Id : AiLevels.List(still);
+            if (!still.Any(l => l.Id == row.AiLevel)) row.AiLevel = still.Count == 0 ? highest.Id : still[0].Id;
+        }
         if (req.UseDefaultDesignTries) row.AiDesignTries = null;
         else if (req.DesignTries is int tries) row.AiDesignTries = tries;
         if (req.UseDefaultLimit) row.AiMonthlyLimitCents = null;
         else if (req.LimitCents is int limit) row.AiMonthlyLimitCents = limit;
         await db.SaveChangesAsync(ct);
         await audit.LogAsync(me, "AiAssistantSetForGroup", "Group", id,
-            new { before, after = new { On = row.AiEnabled, GroupDecides = GroupPolicy.Decides(row, GroupChoice.Ai), Level = AiLevels.Of(row.AiLevel).Label, Highest = highest.Label, LimitCents = row.AiMonthlyLimitCents } }, groupId: id);
+            new { before, after = new { On = row.AiEnabled, GroupDecides = GroupPolicy.Decides(row, GroupChoice.Ai), Levels = AiLevels.Names(AiPolicy.For(row, options).Levels), Highest = highest.Label, LimitCents = row.AiMonthlyLimitCents } }, groupId: id);
         return await GroupNow(id, row, ct);
     }
 

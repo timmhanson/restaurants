@@ -301,7 +301,7 @@ function Summary({ o, id }: { o: Onboarding; id: string }) {
   if (id === 'offers') return <>{o.offers.length} offers and {o.reasons.length} reasons to choose from on a card.</>
   if (id === 'sending') return <>{!s ? '' : s.mail === 'off' ? 'You print cards yourselves and add a stamp.' : `Cards can be printed and mailed for you${s.mode === 'test' ? ' (in test mode for now: nothing is really mailed or charged)' : ''}.`}</>
   if (id === 'people') return <>{o.people.length === 0 ? 'Only you so far.' : `${o.people.length} ${o.people.length === 1 ? 'person has' : 'people have'} an account.`}</>
-  if (id === 'assistant') return <>{o.assistant?.on ? `On, at the ${o.assistant.level} level.` : 'Off. You can switch it on.'}</>
+  if (id === 'assistant') return <>{o.assistant?.on ? (o.assistant.level.includes(' and ') ? `On, with a choice of levels: ${o.assistant.level}.` : `On, at the ${o.assistant.level} level.`) : 'Off. You can switch it on.'}</>
   return null
 }
 
@@ -536,9 +536,9 @@ function AssistantStep({ o }: { o: Onboarding }) {
       </p>
       <dl className="kv">
         <dt>Now</dt>
-        <dd>{a.on ? <><Badge kind="ok">on</Badge> at the {a.level} level, {a.price} a request.</> : <><Badge kind="neutral">off</Badge> Nobody sees it until it is switched on.</>}</dd>
+        <dd>{a.on ? <><Badge kind="ok">on</Badge> {a.level.includes(' and ') ? `with a choice of levels (${a.level})` : `at the ${a.level} level`}, {a.price} a request.</> : <><Badge kind="neutral">off</Badge> Nobody sees it until it is switched on.</>}</dd>
         <dt>Who decides</dt>
-        <dd>{a.groupDecides ? 'Your investment group. Switch it on or off, and choose its level and rewards, on Billing.' : 'The people who run the site switched it on for you. You choose its level and rewards on Billing.'}</dd>
+        <dd>{a.groupDecides ? 'Your investment group. Switch it on or off, and choose its levels and rewards, on Billing.' : 'The people who run the site switched it on for you. You choose its levels and rewards on Billing.'}</dd>
       </dl>
       <p><Link className="btn" to="/billing" target="_blank" rel="noreferrer">Open the assistant’s settings on Billing</Link></p>
     </>

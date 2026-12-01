@@ -800,9 +800,12 @@ public record AiConfigDto(bool Enabled, string? Level, int PriceMills, string? P
     public int FreeLeft { get; init; }
     /// <summary>The free uses are gone and the group has no payment method where it must have one: Process is not offered.</summary>
     public bool NeedsPayMethod { get; init; }
+    /// <summary>The levels the group offers, cheapest first. More than one: the person chooses which to use for each press.</summary>
+    public List<AiLevelDto> Levels { get; init; } = [];
 }
 /// <param name="WantEmail">No longer a choice: an email to the guest is always drafted (it costs nothing extra). Kept so older copies of the site still work.</param>
-public record AiProcessRequest([Required, MaxLength(64)] string RequestKey, int RestaurantId, [Required, MaxLength(4000)] string Text, bool WantEmail = true);
+/// <param name="Level">Which of the levels the group offers to use; left out, the cheapest.</param>
+public record AiProcessRequest([Required, MaxLength(64)] string RequestKey, int RestaurantId, [Required, MaxLength(4000)] string Text, bool WantEmail = true, [MaxLength(20)] string? Level = null);
 /// <summary>What the assistant filled in. CouponOffer is the reward its face stands for.</summary>
 public record AiProcessResponse(string RequestKey, int PriceMills, string Price, Services.AiFields Fields, string? CouponOffer, List<AiFaceDto> Faces);
 /// <param name="DecidedBy">"site": the System Administrator decided whether it is on; "group": the group does.</param>
@@ -811,10 +814,13 @@ public record AiProcessResponse(string RequestKey, int PriceMills, string Price,
 public record AiSettingsDto(bool On, string DecidedBy, bool CanChange, bool Ready, string Level, List<AiLevelDto> Levels, int LimitCents, int UsedMills, int UsedRequests,
     List<AiFaceDto> Faces, List<string> Offers)
 {
+    /// <summary>The levels offered on Enter Card (ids), cheapest first: one, or several for the person pressing Process to choose from.</summary>
+    public List<string> Offered { get; init; } = [];
     /// <summary>The highest level this group may choose, set by the people who run the site.</summary>
     public string MaxLevel { get; init; } = Services.AiLevels.Thorough;
 }
-public record AiSettingsRequest(bool? On, string? Level, List<string?>? Rewards);
+/// <param name="Levels">The levels to offer on Enter Card (at least one). Level, the older way, offers just that one.</param>
+public record AiSettingsRequest(bool? On, string? Level, List<string?>? Rewards, List<string>? Levels = null);
 /// <summary>One request, for the group's Billing page and the System Administrator's analytics. Guest and CommentId say which card it was for; CommentId is null when no card was saved.</summary>
 public record AiRequestRow(int Id, DateTime At, string By, int GroupId, string? Group, int RestaurantId, string Restaurant, string Level, int PriceMills, string Outcome, bool WantEmail,
     int? CommentId, string? Guest, string? Reason, int? Mood, string? Offer)
@@ -856,6 +862,8 @@ public record AiSiteDto(bool Configured, string Source, string? KeyEnding, DateT
 /// <param name="GroupDecides">Left to the group to switch on or off; otherwise On is the System Administrator's answer.</param>
 public record AiGroupDto(int GroupId, bool On, bool GroupDecides, string Level, int? LimitCents, int DefaultLimitCents, int UsedMills, int UsedRequests, List<AiLevelDto> Levels)
 {
+    /// <summary>The levels the group offers on Enter Card (ids), cheapest first.</summary>
+    public List<string> Offered { get; init; } = [];
     public string MaxLevel { get; init; } = Services.AiLevels.Thorough;
     /// <summary>Free card designs: how many the group may have (null: the usual number), the usual number, and how many it has used.</summary>
     public int? DesignTries { get; init; }
