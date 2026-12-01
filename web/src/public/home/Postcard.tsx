@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 /** A picture that looks like a QR code. It is drawn from a fixed pattern and leads nowhere. */
@@ -96,7 +97,15 @@ export default function Postcard({ offer, small = false }: { offer: string; smal
           </span>
         </span>
       </button>
-      <div className="mk-flip-say">{small ? 'What lands in their mailbox. Click to turn it over.' : 'Click the card to turn it over'}</div>
+      {small ? (
+        <div className="mk-flip-say">
+          <span>What lands in their mailbox. Click to turn it over.</span>
+          <Link to="/#assistant" className="mk-card-yours">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.2 6.3L20.5 10.5l-6.3 2.2L12 19l-2.2-6.3L3.5 10.500l6.300-2.200L12 2zM19 15l.9 2.600L22.500 18.500l-2.600.900L19 22l-.900-2.600L15.500 18.500l2.600-.900L19 15z" /></svg>
+            <span><b>Make it yours.</b> An AI assistant designs your card around your restaurant, free.</span>
+          </Link>
+        </div>
+      ) : <div className="mk-flip-say">Click the card to turn it over</div>}
     </div>
   )
 }

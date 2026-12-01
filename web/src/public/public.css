@@ -174,10 +174,15 @@
 .mk-chip-float .dot { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: #e6f6ec; color: var(--mk-green); font-size: 1rem; flex: none; }
 .mk-chip-float.one { top: -0.3rem; left: -1.2rem; }
 /* The card as a corner piece of the first screen: people know what a postcard is. */
-.mk-stage.small { display: flex; align-items: center; gap: 1rem; perspective: 900px; padding: 0; margin-top: 1.6rem; max-width: 26rem; }
+.mk-stage.small { display: flex; align-items: center; gap: 1rem; perspective: 900px; padding: 0; margin-top: 1.6rem; max-width: 34rem; }
 .mk-stage.small .mk-card3d { width: 172px; flex: none; }
 .mk-stage.small .mk-chip-float { display: none; }
 .mk-stage.small .mk-flip-say { position: static; text-align: left; font-size: 0.84rem; line-height: 1.35; color: rgba(255, 255, 255, 0.66); }
+.mk-stage.small .mk-flip-say { display: grid; gap: 0.55rem; }
+.mk a.mk-card-yours, .mk-card-yours { display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.5rem 0.65rem; border-radius: 10px; background: rgba(255, 200, 87, 0.12); border: 1px solid rgba(255, 200, 87, 0.38); color: rgba(255, 255, 255, 0.88); text-decoration: none; font-size: 0.86rem; line-height: 1.35; transition: background 0.15s ease, border-color 0.15s ease; }
+.mk-card-yours:hover { background: rgba(255, 200, 87, 0.2); border-color: rgba(255, 200, 87, 0.7); }
+.mk-card-yours svg { width: 1rem; height: 1rem; flex: none; margin-top: 0.12rem; color: #ffc857; }
+.mk-card-yours b { color: #ffc857; font-weight: 750; }
 .mk-stage.small .mk-face { border-radius: 8px; box-shadow: 0 12px 26px rgba(0, 0, 0, 0.4); }
 .mk-stage.small .mk-face-design .big { font-size: 1rem; }
 .mk-stage.small .mk-face-design .plate { font-size: 0.42rem; }
