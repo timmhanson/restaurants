@@ -358,8 +358,10 @@ public record CardStats(int Cards, int Replied, int Waiting, int WaitingOverAWee
     public int Redeemed { get; init; }
     public int FollowedUp { get; init; }
     public int PostageCents { get; init; }
-    /// <summary>Cards printed and mailed by PostGrid (not test orders or cancelled ones), their expected cost and the site's fee, in cents.</summary>
+    /// <summary>Cards printed and mailed by the site's mail house (not test orders or cancelled ones), their expected cost and the site's fee, in cents.</summary>
     public int MailedByPostGrid { get; init; }
+    /// <summary>The same cards by which mail house mailed them (PostGrid, Lob or Click2Mail).</summary>
+    public List<SourceCount> MailedBy { get; init; } = [];
     public int MailEstimateCents { get; init; }
     public int MailFeeCents { get; init; }
 }
@@ -501,7 +503,11 @@ public record MailOutcome(int CommentId, bool Ok, string? Status, bool Test, boo
 public record CardAddressRequest([MaxLength(200)] string? StreetAddress, [MaxLength(100)] string? City, [MaxLength(40)] string? State, [MaxLength(20)] string? Zip);
 /// <param name="HasProof">The mail house has a proof of the printed card, fetched through comments/{id}/mail/proof.</param>
 public record MailStatusDto(int CommentId, string? Status, bool Test, bool HasProof, string? Error);
-public record MailPreview(string FrontHtml, string BackHtml);
+public record MailPreview(string FrontHtml, string BackHtml)
+{
+    /// <summary>Where the mail house in use prints the address, postage and barcode on the back, for the preview to shade.</summary>
+    public CardArea[] AddressAreas { get; init; } = [];
+}
 /// <param name="Url">The address the QR code holds: this site's verify page for the card.</param>
 /// <param name="Image">The QR code as a picture (an SVG in a data address), ready for an img tag.</param>
 public record CardQr(int CommentId, Guid CardId, string Url, string Image);
@@ -544,7 +550,11 @@ public record CardMergeField(string Key, string Label, string Sample);
 public record CardDesignDto(string Scope, int? RestaurantId, string Name, bool CanEdit, bool HasOwn, string Front, string Layout, string? Headline, string? Message,
     string? BackMessage, string BackgroundColor, string TextColor, List<CardImageDto> Images, DateTime? UpdatedAt, string? UpdatedBy,
     string BackStyle, string InkColor, string? Website, string? LegalText, string DefaultLegalText,
-    List<CardElement>? BackLayout, List<CardElement>? FrontLayout, List<CardElement> StandardBack, List<CardElement> StarterFront, List<CardMergeField> MergeFields, string SampleQr);
+    List<CardElement>? BackLayout, List<CardElement>? FrontLayout, List<CardElement> StandardBack, List<CardElement> StarterFront, List<CardMergeField> MergeFields, string SampleQr)
+{
+    /// <summary>Where the mailing service prints the guest's address, the postage and the barcode on the back: the designer keeps these clear. Which company that is, is never said here.</summary>
+    public CardArea[] AddressAreas { get; init; } = [];
+}
 public record CardDesignScope(string Scope, int? RestaurantId, string Name, bool CanEdit, bool HasOwn);
 /// <summary>"Design it for me": whether it is offered to this person for this card, and how many of the group's free tries are used.</summary>
 public record CardDesignHelp(bool Available, int Used, int Allowed);
@@ -980,3 +990,20 @@ public record CulversScrapesDto(Services.ScrapeProgress? Running, CulversScrapeS
     bool CanVerify, string? VerifyWith);
 /// <summary>ConfirmVerify: the System Administrator agreed to every address being checked with the address service.</summary>
 public record CulversScrapeRequest(bool Verify, bool ConfirmVerify = false);
+
+// ---- The mail houses on Connected Systems (System Administrators only) --------------------------------------------
+
+/// <param name="Ending">The last four characters of the key (or of the user name), to tell one from another. Never more.</param>
+public record MailServiceAccountDto(bool Configured, string Source, string? Ending, bool Test, DateTime? SavedAt, string? SavedBy, string? PayWith);
+/// <param name="KeyLogin">Signed in to with one key (test_ or live_); otherwise with a user name and password.</param>
+/// <param name="CardsMailed">Cards this service really mailed (not test orders or cancelled ones).</param>
+/// <param name="CardsWithIt">Cards it still has, whose status the site keeps asking about: its keys are needed until there are none.</param>
+public record MailServiceDto(string Key, string Name, string About, string CardSize, bool KeyLogin, bool NarrowBack, MailServiceAccountDto Test, MailServiceAccountDto Live, int CardsMailed, int CardsWithIt);
+/// <param name="Service">The mail house new cards go to.</param>
+/// <param name="CustomBacksToCheck">Investment groups whose own card back has something in the chosen service's address area.</param>
+/// <param name="CostCents">What the site expects to pay for a card, as set on Billing: worth checking after a change of service.</param>
+public record MailingSetupDto(string Service, List<MailServiceDto> Services, string[] PayWithChoices, List<string> CustomBacksToCheck, int CostCents, int HeldUp);
+public record MailServiceChoiceRequest([MaxLength(40)] string? Service);
+public record MailServiceKeyRequest([MaxLength(300)] string? ApiKey);
+/// <param name="Mode">"test" (the service's staging site) or "live".</param>
+public record MailServiceLoginRequest([MaxLength(10)] string? Mode, [MaxLength(200)] string? Username, [MaxLength(300)] string? Password, [MaxLength(40)] string? PayWith);

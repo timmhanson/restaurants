@@ -90,7 +90,7 @@ public class SendHistory(AppDbContext db)
 /// "Check status". Run for everything by a background worker, and for a person's own restaurants when they open
 /// Sent Postcards. A card is asked about at most once every ten minutes.
 /// </summary>
-public class MailStatusRefresher(AppDbContext db, SiteMailing site, IPostGridMailer mailer, SendHistory history, IMemoryCache cache, ILogger<MailStatusRefresher> log)
+public class MailStatusRefresher(AppDbContext db, SiteMailing site, ICardMailer mailer, SendHistory history, IMemoryCache cache, ILogger<MailStatusRefresher> log)
 {
     /// <summary>Statuses that will not change again.</summary>
     public static bool IsFinal(string? status) => status is "completed" or MailStatuses.Cancelled;
@@ -107,11 +107,11 @@ public class MailStatusRefresher(AppDbContext db, SiteMailing site, IPostGridMai
         foreach (var c in cards)
         {
             if (cache.TryGetValue($"mail-status:{c.Id}", out _)) continue;
-            // A card is asked about with the key it was sent with: the test key for a test order, the live key for a real one.
-            if (site.For(!c.MailTest) is not { } account) continue;
+            // A card is asked about where it was sent, with the key it was sent with: the test key for a test order, the live key for a real one.
+            if (site.For(c.MailProvider, !c.MailTest) is not { } account) continue;
             try
             {
-                var now = await mailer.GetPostcardAsync(account.ApiKey, c.MailId!, ct);
+                var now = await mailer.GetPostcardAsync(account, c.MailId!, ct);
                 cache.Set($"mail-status:{c.Id}", true, TimeSpan.FromMinutes(10));
                 var dayMissing = MailStatuses.InTheMail(now.Status) && !c.MailTest && c.InMailAt is null;
                 if (now.Status == c.MailStatus && !dayMissing) continue;
@@ -119,7 +119,7 @@ public class MailStatusRefresher(AppDbContext db, SiteMailing site, IPostGridMai
                 await history.SyncStatusAsync(c, ct, now.UpdatedAt);
                 changed++;
             }
-            catch (PostGridException ex)
+            catch (MailException ex)
             {
                 log.LogWarning("The status of card {CardId} could not be fetched: {Message}", c.Id, ex.Message);
                 if (!ex.Answered) break; // the mailing service cannot be reached: try again next time

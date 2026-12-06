@@ -240,7 +240,7 @@ export interface PrintConfig {
   mailUsedCents: number
 }
 /** Where a mailed card is. */
-export type MailStatus = 'ready' | 'printing' | 'processed_for_delivery' | 'completed' | 'cancelled'
+export type MailStatus = 'ready' | 'printing' | 'processed_for_delivery' | 'completed' | 'cancelled' | 'problem'
 /** One attempt to send a card, from its history. billedCents is the one price paid for a mailed attempt. */
 export interface CardSend {
   number: number; at: string; byName?: string | null; method: 'mail' | 'stamp' | string; outcome: 'sent' | 'refused' | 'cancelled' | string; resend: boolean
@@ -255,7 +255,7 @@ export interface MailOutcome {
   addressProblem?: boolean
 }
 export interface MailStatusInfo { commentId: number; status?: MailStatus | null; test: boolean; hasProof: boolean; error?: string | null }
-export interface MailPreview { frontHtml: string; backHtml: string }
+export interface MailPreview { frontHtml: string; backHtml: string; addressAreas?: CardArea[] }
 /** "Design it for me": whether it is offered for this card, and how many of the group's free tries are used. */
 export interface CardDesignHelp { available: boolean; used: number; allowed: number }
 export interface CardDesignSuggestion { name: string; why: string; fields: CardDesignFields }
@@ -306,6 +306,8 @@ export interface CardDesignFields {
   /** The items on a back or front laid out in the card designer. */
   backLayout?: CardElement[] | null; frontLayout?: CardElement[] | null
 }
+/** A rectangle on the card, in inches from its top-left corner. kind is "address" or "barcode". */
+export interface CardArea { x: number; y: number; w: number; h: number; kind: string }
 /** scope is "group" or a restaurant's id. hasOwn is false when a restaurant uses the group's card. */
 export interface CardDesign extends CardDesignFields {
   scope: string; restaurantId?: number | null; name: string; canEdit: boolean; hasOwn: boolean; backgroundColor: string; textColor: string
@@ -318,6 +320,8 @@ export interface CardDesign extends CardDesignFields {
   mergeFields: CardMergeField[]
   /** A stand-in QR code picture, to show where each card's own code is printed. */
   sampleQr: string
+  /** Where the address, postage and barcode are printed on the back: nothing of the card's own may go there. */
+  addressAreas: CardArea[]
 }
 export interface CardDesignScope { scope: string; restaurantId?: number | null; name: string; canEdit: boolean; hasOwn: boolean }
 
@@ -768,8 +772,10 @@ export interface CardStats {
   redeemed: number
   followedUp: number
   postageCents: number
-  /** Cards printed and mailed by PostGrid, what they were expected to cost and the site's fee (cents). */
+  /** Cards printed and mailed by the mail house, what they were expected to cost and the site's fee (cents). */
   mailedByPostGrid: number
+  /** The same cards by the company that mailed them. */
+  mailedBy: { name: string; count: number }[]
   mailEstimateCents: number
   mailFeeCents: number
   replied: number
@@ -914,6 +920,21 @@ export interface UspsAccount {
   canEnter: boolean
 }
 export interface ServiceTestResult { ok: boolean; message: string }
+
+/** One of a mail house's two accounts (test and live). ending is the last four characters of its key or user name. */
+export interface MailServiceAccount {
+  configured: boolean; source: 'Saved in the site' | 'App settings' | 'None'; ending?: string | null; test: boolean
+  savedAt?: string | null; savedBy?: string | null; payWith?: string | null
+}
+/** A company that can print and mail cards. cardsWithIt: cards it still has, whose status is still being asked for. */
+export interface MailService {
+  key: 'postgrid' | 'lob' | 'click2mail'; name: string; about: string; cardSize: string; keyLogin: boolean; narrowBack: boolean
+  test: MailServiceAccount; live: MailServiceAccount; cardsMailed: number; cardsWithIt: number
+}
+/** Mailing on Connected Systems: the company in use, every company's accounts, and what to look at after a change. */
+export interface MailingSetup {
+  service: string; services: MailService[]; payWithChoices: string[]; customBacksToCheck: string[]; costCents: number; heldUp: number
+}
 
 /** PostGrid on Connected Systems: the address verification key (top level) and the Print & Mail key that mails every group's cards. */
 export interface PostGridSite {

@@ -473,6 +473,9 @@ namespace RestaurantFeedback.Api.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("MailService")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("MailStatus")
                         .HasColumnType("TEXT");
 

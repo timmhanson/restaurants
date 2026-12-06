@@ -245,7 +245,7 @@ public class MailLedger(AppDbContext db, SiteMailing site)
 /// Monthly bills for mailed cards: creating them for a finished month, emailing them (and posting a printed copy
 /// when that is switched on), and charging a group's saved payment method. Every step writes an audit row.
 /// </summary>
-public class BillingService(AppDbContext db, SiteMailing site, MailLedger ledger, AiLedger aiLedger, IEmailSender email, IPostGridMailer mailer, IPaymentProvider payments,
+public class BillingService(AppDbContext db, SiteMailing site, MailLedger ledger, AiLedger aiLedger, IEmailSender email, ICardMailer mailer, IPaymentProvider payments,
     PaymentAccountStore payAccount, AuditService audit, ILogger<BillingService> log)
 {
     public const string Schedule = "Billing schedule";
@@ -409,7 +409,7 @@ public class BillingService(AppDbContext db, SiteMailing site, MailLedger ledger
             {
                 try
                 {
-                    var letter = await mailer.CreateLetterAsync(account.ApiKey, new MailLetterRequest(
+                    var letter = await mailer.CreateLetterAsync(account, new MailLetterRequest(
                         new MailContact(null, null, string.IsNullOrWhiteSpace(billing.BillingName) ? group : billing.BillingName, billing.Street!, null, billing.City!, billing.State!, billing.Zip!),
                         new MailContact(null, null, settings.BusinessName, settings.Street!, null, settings.City!, settings.State!, settings.Zip!),
                         BillHtml(invoice, group, billing, settings, forPrint: true), $"Bill {invoice.Number} for {group}",
@@ -418,9 +418,9 @@ public class BillingService(AppDbContext db, SiteMailing site, MailLedger ledger
                     invoice.PrintedAt = DateTime.UtcNow;
                     await audit.LogRawAsync(null, by, null, invoice.GroupId, "MailBillPosted", "MailInvoice", invoice.Id, new { invoice.Number, Test = !letter.Live });
                 }
-                catch (PostGridException ex)
+                catch (MailException ex)
                 {
-                    log.LogWarning("PostGrid did not take the printed copy of bill {Number}: {Message}", invoice.Number, ex.Message);
+                    log.LogWarning("The mail house did not take the printed copy of bill {Number}: {Message}", invoice.Number, ex.Message);
                     problems.Add("The printed copy could not be posted: " + ex.Message);
                 }
             }

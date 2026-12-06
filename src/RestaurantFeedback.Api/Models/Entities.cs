@@ -288,7 +288,7 @@ public class GuestComment
     // Printed and mailed for us by a mail house (PostGrid), instead of printed at the restaurant
     public string? MailProvider { get; set; }
     public string? MailId { get; set; }
-    /// <summary>The mail house's status: ready (can still be cancelled), printing, processed_for_delivery, completed or cancelled.</summary>
+    /// <summary>The mail house's status: ready (can still be cancelled), printing, processed_for_delivery, completed, cancelled, or problem (it cannot go on with the card).</summary>
     public string? MailStatus { get; set; }
     public DateTime? MailedAt { get; set; }
     public string? MailedByName { get; set; }
@@ -523,6 +523,8 @@ public class CardSend
     /// <summary>When this attempt really went into the mail (the mailing service handed it to the post office).</summary>
     public DateTime? InMailAt { get; set; }
     public bool Test { get; set; }
+    /// <summary>Which mail house this attempt went to (see MailServices). Null on attempts from before there was a choice (PostGrid), and for cards printed here.</summary>
+    public string? MailService { get; set; }
     /// <summary>What the group is billed for this attempt: the mail house's cost and the site's fee. Nothing for a test, a refusal or a card printed here.</summary>
     public int CostCents { get; set; }
     public int FeeCents { get; set; }

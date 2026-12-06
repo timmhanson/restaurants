@@ -398,6 +398,43 @@ and puts the card back among the cards to send. A card already with the mailing 
   with the cards not sent, and the card is not billed. A PostGrid *test* key (`test_…`) makes proofs only:
   nothing is printed, mailed, charged or billed, and test orders are labelled as such everywhere.
 
+**Which mail house.** PostGrid is one of three companies the site can use; the System Administrator picks one
+from a list on **Connected Systems, Mailing service** (`SystemMailingController`, `/api/system/mailing`,
+`SiteMailing.Service`, setting `mail.service`). A company can be chosen once the site has an account with it, the
+change is confirmed in a dialog that says what it means, and it is audited (`MailServiceChosen`).
+
+| Mail house | Signed in with | What it is sent | Its card and address area |
+|---|---|---|---|
+| **PostGrid** (`PostGridMailer`) | a test key and a live key | each side as a web page | 6 × 4 in; the right 2.4 in of the back and a barcode strip along the bottom right |
+| **Lob** (`LobMailer`) | a test key and a live key (`test_…`, `live_…`) | each side as a finished PDF, 6.25 × 4.25 in | 6 × 4 in; a block 3.28 × 2.375 in at the bottom right of the back |
+| **Click2Mail** (`Click2MailMailer`) | a user name and a password: one account on its staging site (test mailing), one for real mailing | both sides as one two-page PDF, 6.5 × 4.75 in, the address side second | 6 × 4.25 in (our card sits in the middle of it); the bottom right 3.66 × 2.8 in and a strip along the bottom |
+
+- Everything that sends, checks or cancels a card goes through `ICardMailer` (`CardMailers`) with the account of
+  the company concerned. **A card stays with the company that mailed it**: the card keeps its name
+  (`GuestComment.MailProvider`) and each send its key (`CardSend.MailService`), so its status, proof and
+  cancellation go there even after the site has moved to another. Keep a company's account entered until it has
+  no cards left on the way (Connected Systems says how many).
+- `MailServices` holds what differs: the sheet (`CardSheet`), the address areas (`CardArea`, in inches from the
+  trimmed card's corner) and whether the standard backs need the narrow arrangement. The card designer shades the
+  areas of the company in use (`CardDesignDto.AddressAreas`); the classic and plain backs rearrange themselves
+  (`CardElements.ClassicBackNarrow`: one column on the left, the QR code top right, a long offer or small print
+  printed smaller rather than run on). A back a group laid out itself is not moved: when part of it is in the new
+  company's area, the Overview and Connected Systems name the group (`MailingChecks`).
+- **PDFs are drawn by the site** (`CardPdf`, PDFsharp, with the card's own typefaces embedded from `CardFonts/`).
+  It mirrors the HTML item for item (`PostGridCardDesign`, `CardElements.Render`): a change to one must be made to
+  the other. `tests/…/CardPdfDump.cs` writes both for every kind of card when `CARD_PDF_OUT` and `CARD_PDF_ART`
+  are set, to compare by eye. **PDFsharp stays on the 6.2 line**, which is MIT-licensed; 6.5 and later are not.
+- Lob and Click2Mail have statuses of their own, translated to the site's (`LobMailer.Read`,
+  `Click2MailMailer.StatusOf`). **Held up** (`MailStatuses.Problem`) is a card the company has and cannot go on
+  with (its artwork failed, or the order is on hold): it shows on the Overview until someone looks.
+- Click2Mail has no idempotency key, so each job carries ours as its `appSignature` and is looked for before a
+  new one is made; a job that was made but never ordered (no credit) is ordered, not made twice. It is paid from
+  the account's prepaid credit or by invoice, chosen with the account: its other ways need a card number sent
+  with every job, and **card numbers never touch the site**. It cancels a card only on an invoice account, and it
+  posts no printed bills from this site; Lob posts a bill only when it is short enough for Lob to take as text.
+- Its product names (`Click2Mail__DocumentClass`, `__Layout`, `__PaperType`…) and which page carries the address
+  (`Click2Mail__AddressSideFirst`) are settings, because they are Click2Mail's own words and can change.
+
 **Card design.** The **Card design** page (group administrators and owners) sets how mailed cards look
 (`CardDesign`, `CardImage`, `CardDesignController`). The investment group has one card for every restaurant; a
 restaurant can have **its own** instead, changed by its owners or the group's administrators, and goes back to
@@ -444,9 +481,10 @@ restaurants' printed card, and is drawn by the same code (`CardElements.Render`)
   is drawn, so nothing typed in the designer can become markup.
 - Pictures placed in the designer are uploaded like the others (kind `el-…`, up to 12 per card) and removed once
   no card places them.
-- PostGrid prints the guest's address and the postage on the right 2.4 inches of the back and a barcode along
-  the bottom right. The designer and the preview shade those areas and warn when an item reaches into them or
-  sits within ⅛ inch of the edge.
+- The mail house prints the guest's address and the postage on part of the back (PostGrid: the right 2.4 inches
+  and a barcode along the bottom right; Lob and Click2Mail: a larger block at the bottom right, see *Which mail
+  house*). The designer and the preview shade the areas of the company in use and warn when an item reaches into
+  them or sits within ⅛ inch of the edge.
 
 Both sides are drawn by the server from the same HTML the mail house receives (`PostGridCardDesign`), so the
 live preview on the page is exactly what prints. Pictures are PNG or JPEG up to 5 MB, stored in the database and
@@ -680,9 +718,11 @@ until its signature has been checked against the signing secret saved on Connect
 
 ### Mailing keys, real or test, and how a group is billed
 
-- **Two PostGrid keys.** Connected Systems takes a test key and a live key (`postgrid.mail.test`,
-  `postgrid.mail.live`, both encrypted). Real mailing uses the live key; test mailing uses the test key, which
-  makes a proof and prints, mails and bills nothing.
+- **Two accounts for each mail house.** Connected Systems takes a test key and a live key for PostGrid and for
+  Lob, and a staging account and one for real mailing for Click2Mail (`{service}.mail.test`,
+  `{service}.mail.live`, all encrypted; a password is kept the same way and only the last four characters of a
+  key or user name are ever shown or audited). Real mailing uses the live one; test mailing uses the test one,
+  which makes a proof and prints, mails and bills nothing.
 - **Real or test** is a setting with levels: the System Administrator can fix it for the whole site (Billing),
   decide it for one group or leave it to the group (Edit group); the group fixes it for all its restaurants or
   leaves it to each restaurant. A batch can mix restaurants: each card goes by its own restaurant's rule.

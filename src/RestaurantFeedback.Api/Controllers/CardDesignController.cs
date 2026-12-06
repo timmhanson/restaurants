@@ -193,7 +193,7 @@ public class CardDesignController(AppDbContext db, AuditService audit, CurrentUs
         var sample = SampleCard(settings, restaurant, GroupPolicy.Signature(groupRow, restaurant));
         return new MailPreview(PostGridCardDesign.Front(look, sample, restaurant, settings.CouponValidityMonths),
             PostGridCardDesign.Back(sample, restaurant, settings.CouponValidityMonths, settings.AccentColor, look,
-                SampleQr));
+                SampleQr)) { AddressAreas = MailServices.For(look.MailService).AddressAreas };
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------------
@@ -302,7 +302,8 @@ public class CardDesignController(AppDbContext db, AuditService audit, CurrentUs
             images, own is null ? null : DateTime.SpecifyKind(own.Design.UpdatedAt, DateTimeKind.Utc), own?.Design.UpdatedBy,
             d is not null && CardBacks.All.Contains(d.BackStyle) ? d.BackStyle : CardBacks.Classic, PostGridCardDesign.SafeColor(d?.InkColor, CardBacks.DefaultInk),
             d?.Website, d?.LegalText, CardBacks.DefaultLegal,
-            CardElements.Parse(d?.BackLayoutJson), CardElements.Parse(d?.FrontLayoutJson), CardElements.ClassicBack(), CardElements.StarterFront(), await MergeFields(t, settings, d, ct), SampleQr);
+            CardElements.Parse(d?.BackLayoutJson), CardElements.Parse(d?.FrontLayoutJson), CardElements.StandardBack(designs.MailService), CardElements.StarterFront(), await MergeFields(t, settings, d, ct), SampleQr)
+        { AddressAreas = MailServices.For(designs.MailService).AddressAreas };
     }
 
     /// <summary>The fields a card's words can carry, each with what it prints on the sample card, so the designer shows real words.</summary>

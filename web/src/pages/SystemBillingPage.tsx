@@ -579,7 +579,7 @@ function SettingsPanel({ settings, payReady, busy, onSave }: { settings: Billing
       <form onSubmit={submit} className="grid">
         <h3 style={{ margin: 0 }}>Prices</h3>
         <div className="grid grid-3">
-          <Field label="What a card costs you ($)" hint="What the mail house charges you for one printed, mailed card. PostGrid’s free plan is about $0.90.">
+          <Field label="What a card costs you ($)" hint="What the company that mails the cards charges you for one printed, mailed card. Check it when the mailing service is changed on Connected Systems.">
             <input type="number" min="0.01" max="10" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} required />
           </Field>
           <Field label="Your fee per card ($)" hint={`Added on top, unless a group has its own. Groups pay ${money(price)} a card.`}>

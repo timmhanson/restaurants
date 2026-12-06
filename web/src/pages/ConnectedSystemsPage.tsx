@@ -4,13 +4,13 @@ import { api } from '../api/client'
 import type { SystemStatus } from '../api/types'
 import AddressVerificationPanel from '../components/AddressVerificationPanel'
 import { AiSitePanel } from '../components/AiAssistant'
-import PostGridSitePanel from '../components/PostGridSitePanel'
+import MailingServicePanel from '../components/MailingServicePanel'
 import StripePanel from '../components/StripePanel'
 import { Alert, Badge } from '../components/ui'
 
 /**
  * The outside services the site connects to, for the System Administrator, grouped by what they are for: mailing
- * and postage (PostGrid, EasyPost), payment (Stripe), address verification (one service chosen from Geocodio,
+ * and postage (the mail house in use, chosen from PostGrid, Lob and Click2Mail, and EasyPost), payment (Stripe), address verification (one service chosen from Geocodio,
  * USPS and PostGrid) and email. The accounts are entered here or, for the ones managed elsewhere, it says where.
  */
 export default function ConnectedSystemsPage() {
@@ -31,7 +31,7 @@ export default function ConnectedSystemsPage() {
       {error && <Alert kind="error" onClose={() => setError(null)}>{error}</Alert>}
 
       <h2 className="section-head">Mailing and Postage Services</h2>
-      <PostGridSitePanel onChanged={load} />
+      <MailingServicePanel onChanged={load} />
       <div className="panel">
         <h2>EasyPost (postage)</h2>
         <p className="muted">

@@ -161,10 +161,23 @@ public static class CardElements
     ];
 
     public static readonly string[] FontFileNames = FontFiles.Select(f => f.File + ".woff2").ToArray();
+    private static readonly string[] TrueTypeNames = FontFiles.Select(f => f.File + ".ttf").ToArray();
+
+    /// <summary>
+    /// The file that stands for a family in bold or italic: the nearest one the family has. The upright one stands in
+    /// where it has no italic, and a family with a single weight (the signature hand) lends that one to everything.
+    /// </summary>
+    public static (string File, int Weight, bool Italic) NearestFont(string family, bool bold, bool italic)
+    {
+        var weight = bold ? 700 : 400;
+        var pick = FontFiles.Where(f => f.Family == family).OrderBy(f => f.Weight == weight ? 0 : 1).ThenBy(f => f.Italic == italic ? 0 : 1).FirstOrDefault();
+        if (pick.File is null) pick = FontFiles[bold ? 1 : 0];
+        return (pick.File, pick.Weight, pick.Italic);
+    }
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]?> FontData = new();
 
     /// <summary>One of the typeface files built into the site, or null for any other name.</summary>
-    public static byte[]? FontFile(string name) => !FontFileNames.Contains(name) ? null : FontData.GetOrAdd(name, n =>
+    public static byte[]? FontFile(string name) => !FontFileNames.Contains(name) && !TrueTypeNames.Contains(name) ? null : FontData.GetOrAdd(name, n =>
     {
         using var s = typeof(CardElements).Assembly.GetManifestResourceStream("CardFonts." + n);
         if (s is null) return null;
@@ -192,10 +205,7 @@ public static class CardElements
         var files = new HashSet<string>();
         foreach (var (family, weight, italic) in need)
         {
-            // The nearest file the family has: the upright one stands in where it has no italic.
-            // A family with a single weight (the signature hand) lends that one to everything.
-            var pick = FontFiles.Where(f => f.Family == family).OrderBy(f => f.Weight == weight ? 0 : 1).ThenBy(f => f.Italic == italic ? 0 : 1).Select(f => f.File).FirstOrDefault();
-            if (pick is not null) files.Add(pick);
+            files.Add(NearestFont(family, weight >= 700, italic).File);
         }
         var sb = new StringBuilder();
         foreach (var f in FontFiles.Where(f => files.Contains(f.File)))
@@ -287,6 +297,43 @@ public static class CardElements
         new() { Id = "icons", Type = Image, X = 0.317, Y = 3.073, W = 0.693, H = 0.153, Image = CardImageKinds.Footer },
         new() { Id = "site", Type = Text, X = 0.31, Y = 3.316, W = 1.0, Font = "geometric", Size = 8, Bold = true, Text = "{website}" }
     ];
+
+    /// <summary>
+    /// The same coupon back for a mail house whose address area is wider and reaches further up (see
+    /// <see cref="MailServiceInfo.NarrowBack"/>): the logo, the address, the small picture and the QR code run across
+    /// the top, above the address area, and the lines run down a column on the left two inches wide that ends three
+    /// and a half inches down. The offer has room for two lines, so a long one is not cut short. It clears the
+    /// address area of every such service.
+    /// </summary>
+    /// <param name="legalLength">How long the small print is: a long one is printed smaller, so it still ends above the barcode strip.</param>
+    /// <param name="offerLength">How long this card's offer is: a long one is printed smaller, so it stays within its two lines' room.</param>
+    public static List<CardElement> ClassicBackNarrow(int legalLength = 0, int offerLength = 0) =>
+    [
+        new() { Id = "logo", Type = Image, X = 0.29, Y = 0.17, W = 1.44, H = 0.674, Image = CardImageKinds.BackLogo },
+        new() { Id = "address", Type = Text, X = 1.915, Y = 0.222, W = 1.7, Font = "geometric", Size = 11.1, Bold = true, LineHeight = 0.94, Text = "{restaurantState}\n{street}\n{cityStateZip}\n{website}" },
+        new() { Id = "icons", Type = Image, X = 3.75, Y = 0.66, W = 0.693, H = 0.153, Image = CardImageKinds.Footer },
+        new() { Id = "qr", Type = Qr, X = 5.1, Y = 0.17, W = 0.6, H = 0.6 },
+        new() { Id = "qrnote", Type = Text, X = 5.05, Y = 0.78, W = 0.7, Size = 4.5, Align = "center", Text = QrCaption },
+        new() { Id = "note", Type = Text, X = 0.285, Y = 0.88, W = 3.3, Size = 8, Italic = true, Text = "{note}" },
+        new() { Id = "enjoy", Type = Text, X = 0.285, Y = 1.17, W = 2.03, Size = 8.3, Text = "Please enjoy:" },
+        new() { Id = "offer", Type = Text, X = 0.285, Y = 1.305, W = 2.03, Size = NarrowOfferSize(offerLength), Bold = true, Color = "#1d1d1f", Text = "{offer}" },
+        new() { Id = "enjoy2", Type = Text, X = 0.28, Y = 1.63, W = 2.03, Size = 8.3, Text = "the next time you visit us at {restaurant}." },
+        new() { Id = "issued", Type = FillIn, X = 0.28, Y = 1.95, W = 2.03, Size = 8.3, Thickness = 0.5, LineUnderLabel = true, Text = "Date Issued:", Value = "{dateIssued}" },
+        new() { Id = "issued2", Type = Text, X = 0.28, Y = 2.13, W = 2.03, Size = 8.3, Text = "This coupon is good for {months} from date of issue." },
+        new() { Id = "signlabel", Type = Text, X = 0.28, Y = 2.44, W = 2.03, Size = 8.3, Text = "Authorized Signature:" },
+        new() { Id = "sign", Type = FillIn, X = 0.275, Y = 2.55, W = 2.03, Size = 8.3, Thickness = 0.5, LineUnderLabel = true, ValueFont = Script, ValueSize = 12, Text = "", Value = "{authorizedBy}" },
+        new() { Id = "legal", Type = Text, X = 0.285, Y = 2.79, W = 2.03, Font = "narrow", Size = NarrowLegalSize(legalLength), Bold = true, LineHeight = 1.12, Text = "{legal}" }
+    ];
+
+    /// <summary>The size of the small print in the narrow column: the usual 6.5 points, or smaller for a longer text (up to the 420 characters a group may enter).</summary>
+    /// <summary>The size of the offer in the narrow column: 9.1 points for up to two lines of it, smaller for a longer one so it takes no more room.</summary>
+    public static double NarrowOfferSize(int length) => length <= 46 ? 9.1 : length <= 60 ? 7.4 : length <= 108 ? 6.2 : 5;
+
+    public static double NarrowLegalSize(int length) => length <= 235 ? 6.5 : length <= 300 ? 6 : length <= 360 ? 5.4 : 5;
+
+    /// <summary>The standard back for the mail house in use.</summary>
+    public static List<CardElement> StandardBack(string? mailService, int legalLength = 0, int offerLength = 0) =>
+        MailServices.For(mailService).NarrowBack ? ClassicBackNarrow(legalLength, offerLength) : ClassicBack();
 
     /// <summary>A starting point for a front laid out in the designer: the logo, a headline, a message and the restaurant's name.</summary>
     public static List<CardElement> StarterFront() =>

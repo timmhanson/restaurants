@@ -35,10 +35,19 @@ function cardColumns<T extends { stats: CardStats }>(): Column<T>[] {
     { key: 'days', label: 'Days to reply', num: true, value: (r) => r.stats.avgDaysToReply ?? null },
     { key: 'sources', label: 'How they came in', value: (r) => howTheyCameIn(r.stats), noSort: true },
     { key: 'printed', label: 'Printed', num: true, value: (r) => r.stats.printed },
-    { key: 'mailed', label: 'Mailed by PostGrid', num: true, value: (r) => r.stats.mailedByPostGrid },
+    {
+      key: 'mailed',
+      label: 'Mailed for them',
+      num: true,
+      value: (r) => r.stats.mailedByPostGrid,
+      // Which company mailed them is said only when it was not all one company's doing.
+      render: (r) => (r.stats.mailedBy.length > 1
+        ? <span title={r.stats.mailedBy.map((m) => `${m.name}: ${m.count}`).join(', ')}>{r.stats.mailedByPostGrid}<div className="muted small">{r.stats.mailedBy.map((m) => `${m.name} ${m.count}`).join(', ')}</div></span>
+        : r.stats.mailedByPostGrid),
+    },
     {
       key: 'mailCost',
-      label: 'PostGrid cost (est.)',
+      label: 'Mail house cost (est.)',
       num: true,
       value: (r) => r.stats.mailEstimateCents / 100,
       render: (r) => (r.stats.mailEstimateCents ? dollars(r.stats.mailEstimateCents) : '—'),

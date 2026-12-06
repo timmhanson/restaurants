@@ -139,6 +139,19 @@ public class SystemAdminController(AppDbContext db, AppInfo app, IWebHostEnviron
             attention.Add(new("info", "Addresses are not offered as they are typed",
                 "Restaurants that have cards mailed get addresses to pick from on Enter Card once PostGrid's Address Verification key is entered: Connected Systems, under PostGrid, \u201cChecking guest addresses\u201d. It is a different key from the Print & Mail keys.",
                 "/connected-systems"));
+        // The mail house in use: cards it cannot go on with, and card backs that reach into where it prints the address.
+        var house = siteMailing.ServiceInfo;
+        var heldUp = await db.Comments.AsNoTracking().Where(c => c.MailId != null && c.MailStatus == MailStatuses.Problem)
+            .Select(c => new { c.MailProvider, Restaurant = c.Restaurant.Name }).ToListAsync();
+        foreach (var held in heldUp.GroupBy(c => MailServices.Name(c.MailProvider)))
+            attention.Add(new("high", $"{held.Count()} card{(held.Count() == 1 ? " is" : "s are")} held up at {held.Key}",
+                $"{held.Key} has {(held.Count() == 1 ? "it" : "them")} and cannot go on (the artwork failed, or the order is on hold): {string.Join(", ", held.Select(c => c.Restaurant).Distinct().Take(5))}. "
+                + $"Look in {held.Key}\u2019s own dashboard for the reason; the restaurant can send the card again from Sent Postcards.", "/connected-systems"));
+        var inTheWay = await MailingChecks.CustomBacksInTheWayAsync(db, house.Key);
+        if (inTheWay.Count > 0)
+            attention.Add(new("medium", $"{inTheWay.Count} card design{(inTheWay.Count == 1 ? " has" : "s have")} something where {house.Name} prints the address",
+                $"{string.Join(", ", inTheWay.Take(6))}{(inTheWay.Count > 6 ? " and more" : "")}: the back was laid out in the card designer, and part of it is in {house.Name}\u2019s address area, "
+                + "where it will be covered. Each group can move it in Card design, where the area is shown, or go back to the classic card.", "/connected-systems"));
         if (mail is LoggingEmailSender)
             attention.Add(new("medium", "Email is not set up", "Password codes cannot be emailed, so nobody can change their own password.", "/system"));
         foreach (var r in restaurants.Where(r => r.IsActive && !assigned.Contains(r.Id) && groups.Any(g => g.Id == r.GroupId && g.IsActive)))
@@ -553,7 +566,8 @@ public class SystemAdminController(AppDbContext db, AppInfo app, IWebHostEnviron
     public async Task<ServiceTestResult> TestPostGridMail(string? mode, CancellationToken ct)
     {
         var me = await users.GetAsync();
-        var account = mode switch { "test" => siteMailing.Test, "live" => siteMailing.Live, _ => siteMailing.Any };
+        var (postGridTest, postGridLive) = (siteMailing.For(MailServices.PostGrid, false), siteMailing.For(MailServices.PostGrid, true));
+        var account = mode switch { "test" => postGridTest, "live" => postGridLive, _ => postGridLive ?? postGridTest };
         if (account is null) return new ServiceTestResult(false, mode is "test" or "live" ? $"No PostGrid {mode} key has been entered." : "No PostGrid Print & Mail key has been entered.");
         var (ok, message) = await mailer.TestKeyAsync(account.ApiKey, ct);
         await audit.LogAsync(me, ok ? "PostGridMailTestPassed" : "PostGridMailTestFailed", details: new { message });
@@ -566,7 +580,7 @@ public class SystemAdminController(AppDbContext db, AppInfo app, IWebHostEnviron
     {
         var me = await users.GetAsync();
         bool? live = mode switch { "test" => false, "live" => true, _ => null };
-        var before = new[] { live != true ? siteMailing.Test : null, live != false ? siteMailing.Live : null };
+        var before = new[] { live != true ? siteMailing.For(MailServices.PostGrid, false) : null, live != false ? siteMailing.For(MailServices.PostGrid, true) : null };
         await siteMailing.RemoveKeyAsync(live, ct);
         foreach (var key in before)
             if (key?.Source == "Saved in the site") await audit.LogAsync(me, "PostGridMailKeyRemoved", details: new { KeyEnding = key.ApiKey[^4..], TestKey = key.Test });
@@ -579,17 +593,18 @@ public class SystemAdminController(AppDbContext db, AppInfo app, IWebHostEnviron
         static PostGridMailAccountDto Key(MailAccount? m, bool test) => m is null
             ? new PostGridMailAccountDto(false, "None", null, test, null, null)
             : new PostGridMailAccountDto(true, m.Source, m.ApiKey.Length >= 4 ? m.ApiKey[^4..] : null, m.Test, m.SavedAt, m.SavedBy);
-        var mail = Key(siteMailing.Any, false);
+        var (postGridTest, postGridLive) = (siteMailing.For(MailServices.PostGrid, false), siteMailing.For(MailServices.PostGrid, true));
+        var mail = Key(postGridLive ?? postGridTest, false);
         var mailed = await ledger.Billed().CountAsync(ct);
         var month = MailLedger.MonthStart(DateTime.UtcNow);
         var thisMonth = await ledger.Billed().CountAsync(c => c.MailedAt >= month, ct);
         var tests = await db.Comments.CountAsync(c => c.MailId != null && c.MailTest && c.MailStatus != MailStatuses.Cancelled, ct);
         var real = addressVerifier is AddressCheckers;
         return a is null
-            ? new PostGridSiteDto(false, "None", null, false, null, null, real, mail, mailed, tests, thisMonth) { MailTestKey = Key(siteMailing.Test, true), MailLiveKey = Key(siteMailing.Live, false) }
+            ? new PostGridSiteDto(false, "None", null, false, null, null, real, mail, mailed, tests, thisMonth) { MailTestKey = Key(postGridTest, true), MailLiveKey = Key(postGridLive, false) }
             : new PostGridSiteDto(true, a.Source, a.ApiKey.Length >= 4 ? a.ApiKey[^4..] : null, addressChoice.First == AddressServices.PostGrid, a.SavedAt, a.SavedBy, real, mail, mailed, tests, thisMonth)
             {
-                MailTestKey = Key(siteMailing.Test, true), MailLiveKey = Key(siteMailing.Live, false)
+                MailTestKey = Key(postGridTest, true), MailLiveKey = Key(postGridLive, false)
             };
     }
 

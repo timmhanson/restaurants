@@ -17,12 +17,18 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
+    <!-- PDFsharp stays on the 6.2 line, which is MIT-licensed (later lines are not). It asks for an older
+         System.Security.Cryptography.Pkcs with known problems, so a current one is named here. -->
+    <PackageReference Include="PDFsharp" Version="6.2.4" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
     <PackageReference Include="QRCoder" Version="1.8.1" />
   </ItemGroup>
 
   <!-- The typefaces cards are printed in (open licences, kept beside them), built into the site so a card never depends on a download. -->
   <ItemGroup>
     <EmbeddedResource Include="CardFonts\*.woff2" LogicalName="CardFonts.%(Filename)%(Extension)" />
+    <!-- The same typefaces as TrueType, for the cards the site draws as PDFs itself (CardPdf). Made from the .woff2 files, nothing added or removed. -->
+    <EmbeddedResource Include="CardFonts\*.ttf" LogicalName="CardFonts.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

@@ -3,13 +3,13 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { PostGridSite, ServiceTestResult } from '../api/types'
 import SiteKeyBlock from './SiteKeyBlock'
-import { Alert, Spinner } from './ui'
+import { Alert, Badge, Spinner } from './ui'
 
 /**
  * PostGrid on Connected Systems: the site's Print & Mail keys, which print and mail every investment group's cards
  * on the site's own PostGrid account. (PostGrid's Address Verification key is entered under Address verification.)
  */
-export default function PostGridSitePanel({ onChanged }: { onChanged?: () => void }) {
+export default function PostGridSitePanel({ onChanged, inUse }: { onChanged?: () => void; /** PostGrid is the mailing service in use. */ inUse?: boolean }) {
   const [site, setSite] = useState<PostGridSite | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -19,14 +19,14 @@ export default function PostGridSitePanel({ onChanged }: { onChanged?: () => voi
 
   return (
     <div className="panel">
-      <h2>PostGrid (printing and mailing cards)</h2>
+      <h2>PostGrid (printing and mailing cards) {inUse && <Badge kind="accent">in use</Badge>}</h2>
       {error && <Alert kind="error" onClose={() => setError(null)}>{error}</Alert>}
       {!site ? (
         !error && <Spinner />
       ) : (
         <>
           <p className="muted">
-            Every investment group’s cards are printed and mailed on this one PostGrid account, so PostGrid bills you. You bill each group on{' '}
+            While PostGrid is the mailing service, every investment group’s cards are printed and mailed on this one PostGrid account, so PostGrid bills you. You bill each group on{' '}
             <Link to="/system-billing">Billing</Link>, where you set your fee per card and each group’s monthly limit. Groups see “Mailed for you”; they never
             see PostGrid’s name. PostGrid gives you two <strong>Print &amp; Mail API keys</strong> (Settings, API Keys): a test key and a live key. Enter
             both. Whether cards go out for real or as tests is then a setting: for the whole site on <Link to="/system-billing">Billing</Link>, for one

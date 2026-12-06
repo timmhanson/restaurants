@@ -19,7 +19,7 @@ namespace RestaurantFeedback.Api.Controllers;
 [Authorize]
 public class CardMailingController(AppDbContext db, AuditService audit, IGroupSettingsStore settingsStore, CurrentUserProvider users,
     CommentSummaryBuilder summaries, CardFollowUps followUps, IPostageProvider postage, PostageOptions postageOptions,
-    GroupPostageAccounts postageAccounts, IPostGridMailer mailer, SiteMailing siteMailing, MailLedger ledger, CardDesigns designs,
+    GroupPostageAccounts postageAccounts, ICardMailer mailer, SiteMailing siteMailing, MailLedger ledger, CardDesigns designs,
     PostGridOptions mailOptions, IHttpClientFactory httpFactory, ILogger<CardMailingController> log, CardCodes codes, SiteAddress siteAddress, SendHistory history, FreeUses freeUses) : ControllerBase
 {
     // ---- Printing and postage -------------------------------------------------------------------------------
@@ -166,6 +166,8 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
 
         var settings = await settingsStore.GetAsync(groupId, ct);
         var allDesigns = await designs.ForGroupAsync(groupId, ct);
+        // Each restaurant's pictures, read once however many of its cards are in this mailing.
+        var artFor = new Dictionary<int, IReadOnlyDictionary<string, byte[]>>();
         var origin = siteAddress.Origin();
 
         var results = new List<MailOutcome>();
@@ -207,17 +209,29 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
                     $"{r.Name} is set to {(test ? "test" : "real")} mailing, and that is not set up on this site yet. Ask the site's administrator, or print this card here instead."));
                 continue;
             }
-            var look = designs.Look(CardDesigns.For(allDesigns, r.Id), groupId, settings.AccentColor) with { TeamSignature = GroupPolicy.SignatureForAll(groupRow) };
+            // The card is laid out for the mail house it is going to, and drawn as PDFs for one that prints files.
+            var house = MailServices.For(account.Service);
+            var design = CardDesigns.For(allDesigns, r.Id);
+            var look = designs.Look(design, groupId, settings.AccentColor) with { TeamSignature = GroupPolicy.SignatureForAll(groupRow), MailService = house.Key };
+            var verifyUrl = codes.Url(c.PublicId, origin);
+            CardFiles? files = null;
+            if (house.SendsFiles)
+            {
+                if (!artFor.TryGetValue(r.Id, out var art)) art = artFor[r.Id] = await designs.ArtAsync(design, groupId, ct);
+                byte[] Draw(bool front, bool back, bool backFirst = false) =>
+                    CardPdf.Draw(look, c, r, settings.CouponValidityMonths, settings.AccentColor, verifyUrl, house.Sheet, art, front, back, backFirst);
+                files = new CardFiles(() => Draw(true, false), () => Draw(false, true), backFirst => Draw(true, true, backFirst));
+            }
             var request = new MailPostcardRequest(
                 new MailContact(c.GuestFirstName, c.GuestLastName, null, c.StreetAddress!, null, c.City!, c.State!, c.Zip!),
                 new MailContact(null, null, r.Name, r.StreetAddress!, null, r.City!, r.State!, r.Zip!),
                 PostGridCardDesign.Front(look, c, r, settings.CouponValidityMonths),
-                PostGridCardDesign.Back(c, r, settings.CouponValidityMonths, settings.AccentColor, look, CardCodes.QrDataUri(codes.Url(c.PublicId, origin))),
+                PostGridCardDesign.Back(c, r, settings.CouponValidityMonths, settings.AccentColor, look, CardCodes.QrDataUri(verifyUrl)),
                 $"Coupon card for {c.GuestFirstName} {c.GuestLastName} ({r.Name})",
-                new Dictionary<string, string> { ["cardId"] = c.Id.ToString(), ["groupId"] = groupId.ToString(), ["restaurant"] = r.Name });
+                new Dictionary<string, string> { ["cardId"] = c.Id.ToString(), ["groupId"] = groupId.ToString(), ["restaurant"] = r.Name }) { Files = files };
             try
             {
-                var sent = await mailer.CreatePostcardAsync(account.ApiKey, request, $"rf-g{groupId}-card{c.Id}-{c.MailAttempts}", ct);
+                var sent = await mailer.CreatePostcardAsync(account, request, $"rf-g{groupId}-card{c.Id}-{c.MailAttempts}", ct);
                 // The same request arriving twice gets the same card back from the mail house: it is not recorded, or billed, twice.
                 if (await db.CardSends.AnyAsync(s => s.CommentId == c.Id && s.MailId == sent.Id, ct))
                 {
@@ -229,7 +243,7 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
                 // Sent, which is not the same as replied: only a person records that the guest was replied to.
                 (c.SentAt, c.SentByName, c.InMailAt) = (now, me.DisplayName, null);
                 c.MailAttempts++;
-                c.MailProvider = "PostGrid";
+                c.MailProvider = house.Name;
                 c.MailId = sent.Id;
                 c.MailStatus = sent.Status;
                 c.MailTest = test || !sent.Live;
@@ -240,6 +254,7 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
                 var billed = (c.MailEstimateCents ?? 0) + (c.MailFeeCents ?? 0);
                 var record = await history.AddAsync(c, me, SendMethods.Mail, SendOutcomes.Sent, sentBefore, ct);
                 (record.MailId, record.MailStatus, record.Test, record.CostCents, record.FeeCents) = (sent.Id, sent.Status, c.MailTest, c.MailEstimateCents ?? 0, c.MailFeeCents ?? 0);
+                record.MailService = house.Key;
                 c.SentAt = record.At;
                 var again2 = sentBefore ? " again" : "";
                 // One of the group's free cards: it is on the bill like any other, with a credit of the same amount beside it.
@@ -260,7 +275,7 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
                 await audit.LogAsync(me, "CardMailed", "Comment", c.Id, new { sent.Id, sent.Status, Test = c.MailTest, BilledCents = billed, Free = isFree, SentAgain = sentBefore, Attempt = record.Number }, c.RestaurantId);
                 results.Add(new(c.Id, true, sent.Status, c.MailTest, false, null));
             }
-            catch (PostGridException ex)
+            catch (MailException ex)
             {
                 // A definite refusal: the next try for this card must use a new idempotency key, or the mail house
                 // would just repeat this answer. When it could not be reached the key is kept, so a retry can never
@@ -270,13 +285,13 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
                     c.MailAttempts++;
                     await db.SaveChangesAsync(ct);
                 }
-                log.LogWarning("PostGrid did not take card {CardId} for group {GroupId}: {Message}", c.Id, groupId, ex.Message);
+                log.LogWarning("{Service} did not take card {CardId} for group {GroupId}: {Message}", house.Name, c.Id, groupId, ex.Message);
                 var said = MailStatuses.ForClients(ex.Message);
                 if (ex.Answered)
                 {
                     // The refusal goes into the card's history, with the address that was refused.
                     var refused = await history.AddAsync(c, me, SendMethods.Mail, SendOutcomes.Refused, c.SentAt is not null, ct);
-                    (refused.Test, refused.Error) = (test, said);
+                    (refused.Test, refused.Error, refused.MailService) = (test, said, house.Key);
                     await db.SaveChangesAsync(ct);
                 }
                 await audit.LogAsync(me, "CardMailFailed", "Comment", c.Id, new { error = said }, c.RestaurantId);
@@ -297,8 +312,8 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
         var results = new List<MailStatusDto>();
         foreach (var c in cards)
         {
-            // A card is asked about with the key it was sent with: the test key for a test order, the live key for a real one.
-            var account = siteMailing.For(!c.MailTest);
+            // A card is asked about where it was sent, with the key it was sent with: the test key for a test order, the live key for a real one.
+            var account = siteMailing.For(c.MailProvider, !c.MailTest);
             if (account is null)
             {
                 results.Add(new(c.Id, c.MailStatus, c.MailTest, false, "The latest status cannot be fetched just now. Ask the site's administrator."));
@@ -306,12 +321,12 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
             }
             try
             {
-                var now = await mailer.GetPostcardAsync(account.ApiKey, c.MailId!, ct);
+                var now = await mailer.GetPostcardAsync(account, c.MailId!, ct);
                 c.MailStatus = now.Status;
                 await history.SyncStatusAsync(c, ct, now.UpdatedAt);
                 results.Add(new(c.Id, now.Status, c.MailTest, !string.IsNullOrWhiteSpace(now.PreviewUrl), null));
             }
-            catch (PostGridException ex)
+            catch (MailException ex)
             {
                 results.Add(new(c.Id, c.MailStatus, c.MailTest, false, MailStatuses.ForClients(ex.Message)));
             }
@@ -345,11 +360,11 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
         if (!me.Has(ManagerPermission.MarkResponded)) return Forbid();
         var c = await One(me, id, ct);
         if (c?.MailId is null) return NotFound(new { message = "This card has not been sent to be mailed." });
-        if (siteMailing.For(!c.MailTest) is not { } account) return BadRequest(new { message = NotSetUp });
+        if (siteMailing.For(c.MailProvider, !c.MailTest) is not { } account) return BadRequest(new { message = NotSetUp });
         var notReady = NotFound(new { message = "The proof is not ready yet. Try again in a minute." });
         try
         {
-            var now = await mailer.GetPostcardAsync(account.ApiKey, c.MailId, ct);
+            var now = await mailer.GetPostcardAsync(account, c.MailId, ct);
             if (!Uri.TryCreate(now.PreviewUrl, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps) return notReady;
             var client = httpFactory.CreateClient();
             client.Timeout = TimeSpan.FromSeconds(20);
@@ -360,7 +375,7 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
             var type = res.Content.Headers.ContentType?.MediaType;
             return File(bytes, type is "image/png" or "image/jpeg" ? type : "application/pdf");
         }
-        catch (PostGridException ex)
+        catch (MailException ex)
         {
             return BadRequest(new { message = MailStatuses.ForClients(ex.Message) });
         }
@@ -382,17 +397,17 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
         var c = await One(me, id, ct);
         if (c is null) return NotFound();
         if (c.MailId is null || c.MailStatus == MailStatuses.Cancelled) return BadRequest(new { message = "This card is not waiting to be mailed." });
-        if (siteMailing.For(!c.MailTest) is not { } account)
+        if (siteMailing.For(c.MailProvider, !c.MailTest) is not { } account)
             return BadRequest(new { message = "This card cannot be cancelled from here just now. Ask the site's administrator to cancel it." });
         MailedPostcard after;
         try
         {
-            after = await mailer.CancelPostcardAsync(account.ApiKey, c.MailId, ct);
+            after = await mailer.CancelPostcardAsync(account, c.MailId, ct);
         }
-        catch (PostGridException ex)
+        catch (MailException ex)
         {
             // Most likely it has started printing. Show where it is now.
-            try { c.MailStatus = (await mailer.GetPostcardAsync(account.ApiKey, c.MailId, ct)).Status; await db.SaveChangesAsync(ct); } catch (PostGridException) { }
+            try { c.MailStatus = (await mailer.GetPostcardAsync(account, c.MailId, ct)).Status; await db.SaveChangesAsync(ct); } catch (MailException) { }
             var said = MailStatuses.ForClients(ex.Message);
             await audit.LogAsync(me, "CardMailCancelFailed", "Comment", c.Id, new { c.MailId, error = said }, c.RestaurantId);
             return BadRequest(new { message = $"This card could not be cancelled: {said} A card can only be cancelled until it starts printing." });
@@ -428,7 +443,8 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
         var groupRow = await db.GroupBilling.AsNoTracking().FirstOrDefaultAsync(x => x.GroupId == groupId, ct);
         var look = designs.Look(CardDesigns.For(await designs.ForGroupAsync(groupId, ct), c.RestaurantId), groupId, settings.AccentColor) with { TeamSignature = GroupPolicy.SignatureForAll(groupRow) };
         return new MailPreview(PostGridCardDesign.Front(look, c, c.Restaurant, settings.CouponValidityMonths),
-            PostGridCardDesign.Back(c, c.Restaurant, settings.CouponValidityMonths, settings.AccentColor, look, CardCodes.QrDataUri(codes.Url(c.PublicId, siteAddress.Origin()))));
+            PostGridCardDesign.Back(c, c.Restaurant, settings.CouponValidityMonths, settings.AccentColor, look, CardCodes.QrDataUri(codes.Url(c.PublicId, siteAddress.Origin()))))
+        { AddressAreas = MailServices.For(look.MailService).AddressAreas };
     }
 
     /// <summary>

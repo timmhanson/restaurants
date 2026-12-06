@@ -239,7 +239,7 @@ export default function CardDesignPage() {
             {preview ? (
               <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
                 <Side html={preview.frontHtml} label="Front" scale={0.8} />
-                <Side html={preview.backHtml} label="Back (the shaded areas are printed over when it is mailed)" scale={0.8} mailZones />
+                <Side html={preview.backHtml} label="Back (the shaded areas are printed over when it is mailed)" scale={0.8} mailZones areas={preview.addressAreas} />
               </div>
             ) : <Spinner label="Drawing the card…" />}
           </div>
@@ -342,7 +342,7 @@ export default function CardDesignPage() {
                 <div style={{ marginTop: '1rem' }}>
                   <CardLayoutEditor side="back" elements={draft.backLayout ?? []} onChange={(next) => set('backLayout', next)} ink={draft.inkColor ?? '#2b4a8b'} background="#ffffff"
                     images={design.images} mergeFields={mergeFields} sampleQr={design.sampleQr} canEdit={canEdit} busy={busy !== null}
-                    onUploadPicture={upload} onStartAgain={() => set('backLayout', design.standardBack)} startAgainLabel="Start again from the classic card" />
+                    onUploadPicture={upload} onStartAgain={() => set('backLayout', design.standardBack)} startAgainLabel="Start again from the classic card" addressAreas={design.addressAreas} />
                 </div>
               )}
 

@@ -46,8 +46,12 @@ public class PostGridOptions
 }
 
 public record MailContact(string? FirstName, string? LastName, string? CompanyName, string AddressLine1, string? AddressLine2, string City, string State, string Zip);
-public record MailPostcardRequest(MailContact To, MailContact From, string FrontHtml, string BackHtml, string Description, Dictionary<string, string> Metadata);
-/// <param name="Status">ready, printing, processed_for_delivery, completed or cancelled.</param>
+public record MailPostcardRequest(MailContact To, MailContact From, string FrontHtml, string BackHtml, string Description, Dictionary<string, string> Metadata)
+{
+    /// <summary>The card as finished PDFs, for a mail house that prints files rather than web pages (see MailServiceInfo.SendsFiles).</summary>
+    public CardFiles? Files { get; init; }
+}
+/// <param name="Status">ready, printing, processed_for_delivery, completed, cancelled or problem.</param>
 /// <param name="Live">False for a test-key order: nothing is printed, mailed or charged.</param>
 /// <param name="PreviewUrl">A short-lived link to PostGrid's PDF of the printed card.</param>
 public record MailedPostcard(string Id, string Status, bool Live, string? PreviewUrl, string? SendDate)
@@ -59,11 +63,8 @@ public record MailedPostcard(string Id, string Status, bool Live, string? Previe
 public record MailLetterRequest(MailContact To, MailContact From, string Html, string Description, Dictionary<string, string> Metadata);
 
 /// <summary>A problem with PostGrid, in words fit to show the person mailing.</summary>
-/// <param name="Answered">PostGrid gave a definite answer (so trying again needs a new idempotency key); false when it could not be reached.</param>
-public class PostGridException(string message, bool answered) : Exception(message)
-{
-    public bool Answered { get; } = answered;
-}
+/// <param name="answered">PostGrid gave a definite answer (so trying again needs a new idempotency key); false when it could not be reached.</param>
+public class PostGridException(string message, bool answered) : MailException(message, answered);
 
 /// <summary>Sends postcards through PostGrid's Print &amp; Mail API with the site's key.</summary>
 public interface IPostGridMailer
@@ -83,22 +84,28 @@ public static class MailStatuses
 {
     public const string Ready = "ready";
     public const string Cancelled = "cancelled";
+    /// <summary>The mail house has the card but cannot go on with it (its artwork failed, or the order is on hold): someone must look.</summary>
+    public const string Problem = "problem";
     /// <summary>Really in the mail: the mail house has handed the card to the post office.</summary>
     public static bool InTheMail(string? status) => status is "processed_for_delivery" or "completed";
     public static bool IsKeyForTest(string key) => key.StartsWith("test_", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a refusal is about where the card is going, so the person can put it right by correcting the guest's address.</summary>
+    public static bool IsAboutTheAddress(string message) =>
+        Regex.IsMatch(message, @"address|undeliverable|verif|zip|postal|recipient|\bto\b.*(invalid|missing)", RegexOptions.IgnoreCase);
 
     /// <summary>
     /// The same message without the mail house's name, for investment groups: they deal with this site, and which
     /// company prints the cards is the site's business.
     /// </summary>
-    /// <summary>Whether a refusal is about where the card is going, so the person can put it right by correcting the guest's address.</summary>
-    public static bool IsAboutTheAddress(string message) =>
-        Regex.IsMatch(message, @"address|undeliverable|verif|zip|postal|recipient|\bto\b.*(invalid|missing)", RegexOptions.IgnoreCase);
-
     public static string ForClients(string message)
     {
-        var s = Regex.Replace(message, @"PostGrid(?:'s|\u2019s)", "the mailing service's");
-        s = s.Replace("PostGrid", "the mailing service");
+        // Every mail house by name, its staging site and its dashboard included.
+        const string names = @"(?:PostGrid|Click2Mail|\bLob\b)";
+        var s = Regex.Replace(message, names + @"(?:'s|\u2019s) staging site", "the mailing service");
+        s = Regex.Replace(s, names + @"(?:'s|\u2019s)", "the mailing service's");
+        s = Regex.Replace(s, @"the " + names + " dashboard", "the mailing service");
+        s = Regex.Replace(s, names, "the mailing service");
         s = Regex.Replace(s, @"(^|[.!?]\s+)the mailing service", m => m.Groups[1].Value + "The mailing service");
         return s;
     }
@@ -312,73 +319,91 @@ public class SamplePostGridMailer : IPostGridMailer
         Task.FromResult(new MailedPostcard($"letter_sample{Interlocked.Increment(ref _count)}", MailStatuses.Ready, false, null, null));
 }
 
+/// <param name="ApiKey">The service's key; for a service signed in to with a user name and password, the password.</param>
 /// <param name="Source">"Saved in the site" or "App settings".</param>
 public record MailAccount(string ApiKey, string Source, DateTime? SavedAt, string? SavedBy)
 {
-    public bool Test => MailStatuses.IsKeyForTest(ApiKey);
+    /// <summary>Which mail house the account is with (see MailServices).</summary>
+    public string Service { get; init; } = MailServices.PostGrid;
+    /// <summary>The user name, where the service signs in with one (Click2Mail).</summary>
+    public string? Username { get; init; }
+    /// <summary>Where the kind of account is not told by the key itself: true for the service's staging (test) site.</summary>
+    public bool? Staging { get; init; }
+    /// <summary>How the service is paid for each card, where it asks (Click2Mail: "User Credit", "Invoice"…).</summary>
+    public string? PayWith { get; init; }
+    public bool Test => Staging ?? MailStatuses.IsKeyForTest(ApiKey);
+    /// <summary>The last four characters of what was entered, to tell one key from another. Never more.</summary>
+    public string Ending => (Username ?? ApiKey) is { Length: >= 4 } s ? s[^4..] : "";
 }
 
 /// <summary>
-/// The site's own PostGrid Print &amp; Mail keys, entered by the System Administrator on Connected Systems: a test
-/// key (nothing is printed, mailed or charged; PostGrid makes a proof) and a live key (cards are really printed,
-/// mailed and charged). Both can be held at once; which one a restaurant's cards use is a setting of its investment
-/// group or of the restaurant (see GroupPolicy). Each is encrypted with Data Protection before it is stored and never
-/// returned to a browser, logged or audited beyond its last four characters. PostGrid__MailApiKey is a fallback.
+/// The site's own accounts with the companies that print and mail cards, entered by the System Administrator on
+/// Connected Systems, and which of those companies is in use. Each service can hold a test account (nothing is
+/// printed, mailed or charged; the service makes a proof) and a live one (cards are really printed, mailed and
+/// charged); which of the two a restaurant's cards use is a setting of its investment group or of the restaurant
+/// (see GroupPolicy). Each is encrypted with Data Protection before it is stored and never returned to a browser,
+/// logged or audited beyond its last four characters. PostGrid__MailApiKey is a fallback for PostGrid.
 /// Also holds the site's billing settings (see BillingSettings).
 /// </summary>
 public class SiteMailing(IServiceScopeFactory scopes, IDataProtectionProvider protection, PostGridOptions options, ILogger<SiteMailing> log)
 {
     /// <summary>Where the single key was kept before test and live were kept apart. Still read, as whichever kind it is.</summary>
     private const string KeySetting = "postgrid.mail";
-    private const string TestKeySetting = "postgrid.mail.test";
-    private const string LiveKeySetting = "postgrid.mail.live";
+    private const string ServiceSetting = "mail.service";
     private const string BillingSetting = "mail.billing";
+    private static string Setting(string service, bool live) => $"{service}.mail.{(live ? "live" : "test")}";
     private readonly IDataProtector _protector = protection.CreateProtector("RestaurantFeedback.SiteSecret.PostGridMail.v1");
-    private volatile MailAccount? _test;
-    private volatile MailAccount? _live;
+    private volatile string _service = MailServices.PostGrid;
+    private volatile IReadOnlyDictionary<(string Service, bool Live), MailAccount> _accounts = new Dictionary<(string, bool), MailAccount>();
     private volatile BillingSettings? _billing;
 
-    private record SavedKey(string ApiKey);
+    private record SavedKey(string ApiKey, string? Username = null, string? PayWith = null);
 
-    public MailAccount? Test => _test;
-    public MailAccount? Live => _live;
-    /// <summary>The key for real mailing or for test mailing; null when that one has not been entered.</summary>
-    public MailAccount? For(bool live) => live ? _live : _test;
-    /// <summary>Either key, the live one first: for things the site sends itself, such as a printed bill.</summary>
-    public MailAccount? Any => _live ?? _test;
+    /// <summary>The mail house new cards go to (see MailServices).</summary>
+    public string Service => _service;
+    public MailServiceInfo ServiceInfo => MailServices.For(_service);
+    public MailAccount? Test => For(false);
+    public MailAccount? Live => For(true);
+    /// <summary>The chosen service's account for real mailing or for test mailing; null when that one has not been entered.</summary>
+    public MailAccount? For(bool live) => For(_service, live);
+    /// <summary>The account of one service, by the name a card kept of who mailed it: a card is asked about, and cancelled, where it was sent.</summary>
+    public MailAccount? For(string? service, bool live) => _accounts.GetValueOrDefault((MailServices.For(service).Key, live));
+    /// <summary>Either account of the chosen service, the live one first: for things the site sends itself, such as a printed bill.</summary>
+    public MailAccount? Any => Live ?? Test;
     public BillingSettings Billing => _billing ?? Defaults;
     private BillingSettings Defaults => new() { CostCents = options.EstimatedCentsPerCard, FeeCents = options.FeeCentsPerCard, MonthlyLimitCents = options.MonthlyLimitCents };
 
     public async Task LoadAsync(CancellationToken ct = default)
     {
-        MailAccount? test = null, live = null;
+        var accounts = new Dictionary<(string, bool), MailAccount>();
+        var service = MailServices.PostGrid;
         BillingSettings? billing = null;
         using (var scope = scopes.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            async Task<MailAccount?> Read(string setting)
+            async Task<MailAccount?> Read(string setting, string of, bool? staging)
             {
                 try
                 {
                     var row = await db.SiteSettings.FindAsync([setting], ct);
                     if (row is null) return null;
                     var saved = JsonSerializer.Deserialize<SavedKey>(_protector.Unprotect(row.Value))!;
-                    return new MailAccount(saved.ApiKey, "Saved in the site", DateTime.SpecifyKind(row.UpdatedAt, DateTimeKind.Utc), row.UpdatedBy);
+                    return new MailAccount(saved.ApiKey, "Saved in the site", DateTime.SpecifyKind(row.UpdatedAt, DateTimeKind.Utc), row.UpdatedBy)
+                    { Service = of, Username = saved.Username, PayWith = saved.PayWith, Staging = staging };
                 }
                 catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or JsonException)
                 {
-                    log.LogError(ex, "A saved PostGrid mailing key ({Setting}) can no longer be read and must be entered again", setting);
+                    log.LogError(ex, "A saved mailing key ({Setting}) can no longer be read and must be entered again", setting);
                     return null;
                 }
             }
-            test = await Read(TestKeySetting);
-            live = await Read(LiveKeySetting);
+            foreach (var info in MailServices.All.Select(MailServices.For))
+                foreach (var live in new[] { false, true })
+                    // A key says by its own first letters whether it is for tests; a user name and password do not, so where they were saved says it.
+                    if (await Read(Setting(info.Key, live), info.Key, info.KeyLogin ? null : !live) is { } account)
+                        accounts[(info.Key, info.KeyLogin ? !account.Test : live)] = account;
             // The key saved before the two were kept apart counts as whichever kind it is, unless that kind has since been entered.
-            if (await Read(KeySetting) is { } old)
-            {
-                if (old.Test) test ??= old;
-                else live ??= old;
-            }
+            if (await Read(KeySetting, MailServices.PostGrid, null) is { } old) accounts.TryAdd((MailServices.PostGrid, !old.Test), old);
             try
             {
                 var row = await db.SiteSettings.FindAsync([BillingSetting], ct);
@@ -388,11 +413,11 @@ public class SiteMailing(IServiceScopeFactory scopes, IDataProtectionProvider pr
             {
                 log.LogError(ex, "The saved billing settings could not be read; the defaults are used");
             }
+            if (await db.SiteSettings.FindAsync([ServiceSetting], ct) is { } chosen && MailServices.IsKnown(chosen.Value)) service = chosen.Value;
             if (!string.IsNullOrWhiteSpace(options.MailApiKey))
             {
                 var fallback = new MailAccount(options.MailApiKey.Trim(), "App settings", null, null);
-                if (fallback.Test) test ??= fallback;
-                else live ??= fallback;
+                accounts.TryAdd((MailServices.PostGrid, !fallback.Test), fallback);
             }
             // Groups from before test and live could be chosen keep mailing the way they did: for real when the site
             // had a live key, as tests otherwise. A group set up since then starts in test until it is switched to live.
@@ -401,7 +426,7 @@ public class SiteMailing(IServiceScopeFactory scopes, IDataProtectionProvider pr
                 var unset = await db.GroupBilling.Where(g => g.MailMode == null).ToListAsync(ct);
                 if (unset.Count > 0)
                 {
-                    foreach (var g in unset) g.MailMode = live is not null ? MailChoices.Live : MailChoices.Test;
+                    foreach (var g in unset) g.MailMode = accounts.ContainsKey((service, true)) ? MailChoices.Live : MailChoices.Test;
                     await db.SaveChangesAsync(ct);
                 }
             }
@@ -410,26 +435,52 @@ public class SiteMailing(IServiceScopeFactory scopes, IDataProtectionProvider pr
                 log.LogError(ex, "Could not record whether existing groups mail for real or as tests");
             }
         }
-        _test = test;
-        _live = live;
+        _accounts = accounts;
+        _service = service;
         _billing = billing;
     }
 
-    /// <summary>Saves a key as the test key or the live key, whichever it is.</summary>
-    public async Task SaveKeyAsync(string apiKey, string by, CancellationToken ct = default)
+    /// <summary>Chooses the mail house new cards go to. Cards already sent stay with the one that has them.</summary>
+    public async Task SaveServiceAsync(string service, string by, CancellationToken ct = default)
     {
-        var key = apiKey.Trim();
-        var forTest = MailStatuses.IsKeyForTest(key);
-        await SiteSettingRows.SetAsync(scopes, forTest ? TestKeySetting : LiveKeySetting, _protector.Protect(JsonSerializer.Serialize(new SavedKey(key))), by, ct);
-        await DropOldKeyAsync(forTest, ct);
+        if (!MailServices.IsKnown(service)) throw new ArgumentException("Unknown mailing service.", nameof(service));
+        await SiteSettingRows.SetAsync(scopes, ServiceSetting, service, by, ct);
         await LoadAsync(ct);
     }
 
-    /// <summary>Removes the test key, the live key, or both.</summary>
-    public async Task RemoveKeyAsync(bool? live = null, CancellationToken ct = default)
+    /// <summary>Saves a PostGrid key as the test key or the live key, whichever it is.</summary>
+    public Task SaveKeyAsync(string apiKey, string by, CancellationToken ct = default) => SaveKeyAsync(MailServices.PostGrid, apiKey, by, ct);
+
+    /// <summary>Saves a key of a service that signs in with one, as its test key or its live key, whichever the key is.</summary>
+    public async Task SaveKeyAsync(string service, string apiKey, string by, CancellationToken ct = default)
     {
-        if (live != true) { await SiteSettingRows.RemoveAsync(scopes, TestKeySetting, ct); await DropOldKeyAsync(true, ct); }
-        if (live != false) { await SiteSettingRows.RemoveAsync(scopes, LiveKeySetting, ct); await DropOldKeyAsync(false, ct); }
+        var key = apiKey.Trim();
+        var forTest = MailStatuses.IsKeyForTest(key);
+        await SiteSettingRows.SetAsync(scopes, Setting(MailServices.For(service).Key, !forTest), _protector.Protect(JsonSerializer.Serialize(new SavedKey(key))), by, ct);
+        if (MailServices.For(service).Key == MailServices.PostGrid) await DropOldKeyAsync(forTest, ct);
+        await LoadAsync(ct);
+    }
+
+    /// <summary>Saves the user name and password of a service that signs in with those, for its staging (test) site or for real mailing.</summary>
+    public async Task SaveLoginAsync(string service, bool live, string username, string password, string? payWith, string by, CancellationToken ct = default)
+    {
+        await SiteSettingRows.SetAsync(scopes, Setting(MailServices.For(service).Key, live),
+            _protector.Protect(JsonSerializer.Serialize(new SavedKey(password, username.Trim(), string.IsNullOrWhiteSpace(payWith) ? null : payWith.Trim()))), by, ct);
+        await LoadAsync(ct);
+    }
+
+    /// <summary>Removes PostGrid's test key, its live key, or both.</summary>
+    public Task RemoveKeyAsync(bool? live = null, CancellationToken ct = default) => RemoveKeyAsync(MailServices.PostGrid, live, ct);
+
+    /// <summary>Removes a service's test account, its live one, or both.</summary>
+    public async Task RemoveKeyAsync(string service, bool? live, CancellationToken ct = default)
+    {
+        var key = MailServices.For(service).Key;
+        foreach (var kind in new[] { false, true }.Where(k => live is null || live == k))
+        {
+            await SiteSettingRows.RemoveAsync(scopes, Setting(key, kind), ct);
+            if (key == MailServices.PostGrid) await DropOldKeyAsync(!kind, ct);
+        }
         await LoadAsync(ct);
     }
 
@@ -498,6 +549,8 @@ public record CardLook(string Front, string Layout, string? Headline, string? Me
     public List<CardElement>? FrontLayout { get; init; }
     /// <summary>The name the group has set to sign team-login cards at all its restaurants, for a card that carries no name of its own.</summary>
     public string? TeamSignature { get; init; }
+    /// <summary>The mail house the card is laid out for (see MailServices): where its address area is decides which standard back is used.</summary>
+    public string MailService { get; init; } = MailServices.PostGrid;
     /// <summary>The address of every uploaded picture, by kind, for the pictures a layout places.</summary>
     public IReadOnlyDictionary<string, string> Pictures { get; init; } = new Dictionary<string, string>();
 
@@ -583,26 +636,38 @@ public static class PostGridCardDesign
     /// <param name="qr">The card's QR code as a picture address (see CardCodes), printed so staff can scan the card back to its record.</param>
     public static string Back(GuestComment c, Restaurant r, int validityMonths, string? accent, CardLook look, string? qr = null)
     {
-        if (look.BackStyle == CardBacks.Simple) return SimpleBack(c, r, validityMonths, accent, look.BackMessage, qr, look.TeamSignature);
-        var layout = look.BackStyle == CardBacks.Custom && look.BackLayout is { Count: > 0 } own ? own : CardElements.ClassicBack();
-        return CardElements.Render(layout, CardMerge.For(c, r, validityMonths, look), SafeColor(look.Ink, CardBacks.DefaultInk), "#ffffff", look.Pictures, qr);
+        if (look.BackStyle == CardBacks.Simple) return SimpleBack(c, r, validityMonths, accent, look.BackMessage, qr, look.TeamSignature, MailServices.For(look.MailService).NarrowBack);
+        return CardElements.Render(BackLayout(look, c), CardMerge.For(c, r, validityMonths, look), SafeColor(look.Ink, CardBacks.DefaultInk), "#ffffff", look.Pictures, qr);
     }
+
+    /// <summary>The items on a classic or custom back: the group's own arrangement, or the standard one for the mail house in use.</summary>
+    public static List<CardElement> BackLayout(CardLook look, GuestComment? c = null) =>
+        look.BackStyle == CardBacks.Custom && look.BackLayout is { Count: > 0 } own ? own
+            : CardElements.StandardBack(look.MailService, (string.IsNullOrWhiteSpace(look.LegalText) ? CardBacks.DefaultLegal : look.LegalText).Length, c?.CouponOffer?.Length ?? 0);
+
+    /// <summary>Where the plain coupon box sits, in inches on the 6.25 x 4.25 inch artwork: narrower and taller where the mail house's address area is wide.</summary>
+    public static CardArea SimpleBox(bool narrow) => narrow ? new(.4, .3, 2.03, 3.3) : new(.3, .3, 3.4, 2.85);
+    /// <summary>Where the plain back's QR code sits: the bottom-left corner, or the top right where the coupon box needs the left side to itself.</summary>
+    public static (double X, double Y) SimpleQr(bool narrow) => narrow ? (4.775, .3) : (.3, 3.2);
 
     private static string Day(DateOnly d) => d.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
     private static string Months(int n) => $"{n} month{(n == 1 ? "" : "s")}";
 
     /// <summary>A plain coupon box: the restaurant's name, the offer, the dates and the small print.</summary>
-    private static string SimpleBack(GuestComment c, Restaurant r, int validityMonths, string? accent, string? backMessage, string? qr, string? groupSignature = null)
+    private static string SimpleBack(GuestComment c, Restaurant r, int validityMonths, string? accent, string? backMessage, string? qr, string? groupSignature = null, bool narrow = false)
     {
+        static string In(double v) => v.ToString("0.###", CultureInfo.InvariantCulture) + "in";
+        var box = SimpleBox(narrow);
+        var (qrX, qrY) = SimpleQr(narrow);
         var color = SafeColor(accent);
         var months = Months(validityMonths);
         var sb = new StringBuilder();
         sb.Append($"<!doctype html><html><head><meta charset=\"utf-8\"><style>{Page}");
-        sb.Append(".coupon{position:absolute;left:.3in;top:.3in;width:3.4in;height:2.85in;font-size:9.5pt;line-height:1.3;overflow:hidden}");
+        sb.Append($".coupon{{position:absolute;left:{In(box.X)};top:{In(box.Y)};width:{In(box.W)};height:{In(box.H)};font-size:9.5pt;line-height:1.3;overflow:hidden}}");
         sb.Append($"h2{{font-size:13pt;margin:0 0 .06in;color:{color}}}.enjoy{{margin:0 0 .1in;font-size:10.5pt}}.note{{margin:0 0 .08in;font-size:9pt;font-style:italic;color:#333}}");
         sb.Append(".line{display:flex;gap:.08in;margin:.03in 0}.line span:first-child{width:1in;color:#555}.line span:last-child{flex:1;border-bottom:1px solid #999;font-weight:bold}");
         sb.Append(".legal{font-size:6.5pt;line-height:1.25;color:#444;margin:.1in 0 0}");
-        sb.Append(".qr{position:absolute;left:.3in;top:3.2in;width:1.1in;display:flex;align-items:center;gap:.05in;font-size:5pt;line-height:1.1;color:#444}.qr img{width:.72in;height:.72in;flex:none}");
+        sb.Append($".qr{{position:absolute;left:{In(qrX)};top:{In(qrY)};width:1.1in;display:flex;align-items:center;gap:.05in;font-size:5pt;line-height:1.1;color:#444}}.qr img{{width:.72in;height:.72in;flex:none}}");
         sb.Append("</style></head><body>");
         // Bottom-left corner, which stays clear of the barcode along the bottom right.
         if (!string.IsNullOrWhiteSpace(qr)) sb.Append($"<div class=\"qr\"><img src=\"{H(qr)}\" alt=\"\"><span>Staff: scan to check</span></div>");
@@ -626,8 +691,26 @@ public static class PostGridCardDesign
 /// Card designs: the investment group's, and each restaurant's own where it has one. A restaurant without its own
 /// uses the group's; a group without one gets the plain card in its accent colour.
 /// </summary>
-public class CardDesigns(AppDbContext db, PostGridOptions options, IHttpContextAccessor http)
+public class CardDesigns(AppDbContext db, PostGridOptions options, IHttpContextAccessor http, SiteMailing site)
 {
+    /// <summary>The mail house cards are laid out for: the one the System Administrator has chosen.</summary>
+    public string MailService => site.Service;
+
+    /// <summary>
+    /// The data of each picture a design uses, by kind, for drawing the card as a PDF (the web page version only
+    /// needs their addresses).
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, byte[]>> ArtAsync(Loaded? l, int groupId, CancellationToken ct = default)
+    {
+        var art = new Dictionary<string, byte[]>();
+        if (l is null || l.Images.Count == 0) return art;
+        var hashes = l.Images.Select(i => i.Hash).Distinct().ToList();
+        var data = await db.CardImages.AsNoTracking().Where(i => i.GroupId == groupId && hashes.Contains(i.Hash)).Select(i => new { i.Hash, i.Data }).ToListAsync(ct);
+        foreach (var image in l.Images)
+            if (!art.ContainsKey(image.Kind) && data.FirstOrDefault(d => d.Hash == image.Hash) is { } found) art[image.Kind] = found.Data;
+        return art;
+    }
+
     public record Loaded(CardDesign Design, List<ImageRef> Images);
     public record ImageRef(string Kind, string Hash, string ContentType, int? WidthPx, int? HeightPx, long Bytes, DateTime UploadedAt, string UploadedBy);
 
@@ -656,7 +739,7 @@ public class CardDesigns(AppDbContext db, PostGridOptions options, IHttpContextA
 
     public CardLook Look(Loaded? l, int groupId, string? accent)
     {
-        if (l is null) return CardLook.Plain(accent);
+        if (l is null) return CardLook.Plain(accent) with { MailService = site.Service };
         var d = l.Design;
         string? Url(string kind) => l.Images.FirstOrDefault(i => i.Kind == kind) is { } i ? ImageUrl(groupId, i.Hash, i.ContentType, absolute: true) : null;
         return new CardLook(d.Front, d.Layout, d.Headline, d.Message, d.BackMessage,
@@ -669,6 +752,7 @@ public class CardDesigns(AppDbContext db, PostGridOptions options, IHttpContextA
             LegalText = d.LegalText,
             BackLayout = CardElements.Parse(d.BackLayoutJson),
             FrontLayout = CardElements.Parse(d.FrontLayoutJson),
+            MailService = site.Service,
             Pictures = l.Images.GroupBy(i => i.Kind).ToDictionary(g => g.Key, g => ImageUrl(groupId, g.First().Hash, g.First().ContentType, absolute: true))
         };
     }

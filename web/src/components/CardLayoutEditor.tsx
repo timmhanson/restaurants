@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import type { CardElement, CardElementType, CardFont, CardImage, CardMergeField } from '../api/types'
+import type { CardArea, CardElement, CardElementType, CardFont, CardImage, CardMergeField } from '../api/types'
 import { Alert, Field } from './ui'
 
 /** The finished card is 6 x 4 inches; a CSS inch is 96 pixels. */
 const CARD_W = 6
 const CARD_H = 4
 const PX_PER_IN = 96
-/** Where the mail house prints on the back (inches from the card's top-left corner), as CardElements has them on the server. */
-const ADDRESS_FROM_X = 3.645
-const BARCODE_FROM_X = 1.375
-const BARCODE_FROM_Y = 3.395
+/**
+ * Where the mail house prints on the back (inches from the card's top-left corner) when the server names no areas.
+ * The server sends the areas of the service that mails the cards (MailServices), so these are only a fallback.
+ */
+const USUAL_AREAS: CardArea[] = [
+  { x: 3.645, y: 0, w: 2.355, h: 4, kind: 'address' },
+  { x: 1.375, y: 3.395, w: 2.27, h: 0.605, kind: 'barcode' },
+]
 /** Printing can shift a little, so words closer than this to the edge may be trimmed. */
 const EDGE = 0.125
 
@@ -89,7 +93,7 @@ function heightOf(el: CardElement, values: Record<string, string>): number {
  * sends to be printed (CardElements.Render): same positions, same typefaces.
  */
 export default function CardLayoutEditor({
-  side, elements, onChange, ink, background, images, mergeFields, sampleQr, canEdit, busy, onUploadPicture, onStartAgain, startAgainLabel,
+  side, elements, onChange, ink, background, images, mergeFields, sampleQr, canEdit, busy, onUploadPicture, onStartAgain, startAgainLabel, addressAreas,
 }: {
   side: 'back' | 'front'
   elements: CardElement[]
@@ -105,7 +109,10 @@ export default function CardLayoutEditor({
   onUploadPicture: (kind: string, file: File) => void
   onStartAgain: () => void
   startAgainLabel: string
+  /** Where the address, postage and barcode are printed on the back. */
+  addressAreas?: CardArea[]
 }) {
+  const areas = side === 'back' ? (addressAreas?.length ? addressAreas : USUAL_AREAS) : []
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [scale, setScale] = useState(1.4)
   const holder = useRef<HTMLDivElement>(null)
@@ -283,8 +290,10 @@ export default function CardLayoutEditor({
   if (selected) {
     const h = heightOf(selected, values)
     const right = selected.x + selected.w
-    if (side === 'back' && right > ADDRESS_FROM_X + 0.005) warnings.push('Part of this is in the area where the guest’s address and the postage are printed, and will be covered.')
-    else if (side === 'back' && right > BARCODE_FROM_X + 0.005 && selected.y + h > BARCODE_FROM_Y + 0.005) warnings.push('Part of this is in the strip where the barcode is printed, and will be covered.')
+    const slack = 0.005
+    const inTheWay = areas.filter((a) => selected.x < a.x + a.w - slack && right > a.x + slack && selected.y < a.y + a.h - slack && selected.y + h > a.y + slack)
+    if (inTheWay.some((a) => a.kind !== 'barcode')) warnings.push('Part of this is in the area where the guest’s address and the postage are printed, and will be covered.')
+    else if (inTheWay.length) warnings.push('Part of this is in the strip where the barcode is printed, and will be covered.')
     if (selected.x < EDGE || selected.y < EDGE || right > CARD_W - EDGE || selected.y + h > CARD_H - EDGE) warnings.push('This is within ⅛ inch of the card’s edge, where it may be trimmed off.')
   }
 
@@ -324,12 +333,11 @@ export default function CardLayoutEditor({
           style={{ position: 'relative', width: CARD_W * PX_PER_IN * scale, height: CARD_H * PX_PER_IN * scale, overflow: 'hidden', border: '1px solid var(--border)', borderRadius: 4, background, outlineOffset: 2, userSelect: 'none' }}
         >
           <div style={{ position: 'absolute', left: 0, top: 0, width: `${CARD_W}in`, height: `${CARD_H}in`, transform: `scale(${scale})`, transformOrigin: '0 0' }}>
-            {side === 'back' && (
-              <>
-                <Zone left={ADDRESS_FROM_X} top={0} width={CARD_W - ADDRESS_FROM_X} height={CARD_H}>The guest’s address and the postage are printed here</Zone>
-                <Zone left={BARCODE_FROM_X} top={BARCODE_FROM_Y} width={ADDRESS_FROM_X - BARCODE_FROM_X} height={CARD_H - BARCODE_FROM_Y}>Barcode</Zone>
-              </>
-            )}
+            {areas.map((a, i) => (
+              <Zone key={i} left={a.x} top={a.y} width={Math.min(a.w, CARD_W - a.x)} height={Math.min(a.h, CARD_H - a.y)}>
+                {a.kind === 'barcode' ? 'Barcode' : 'The guest’s address and the postage are printed here'}
+              </Zone>
+            ))}
             {elements.map((el, i) => {
               const on = el.id === selectedId
               return (

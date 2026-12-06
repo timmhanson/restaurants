@@ -90,8 +90,8 @@ export default function GroupSettingsEditor({ value: v, onChange }: { value: Gro
           </Field>
         )}
       </div>
-      {needsLive && !v.hasLiveKey && <Alert kind="warn">Real mailing needs the PostGrid live key, which has not been entered. Add it on <Link to="/connected-systems">Connected Systems</Link>, or those cards cannot be sent.</Alert>}
-      {needsTest && !v.hasTestKey && <Alert kind="warn">Test mailing needs the PostGrid test key, which has not been entered. Add it on <Link to="/connected-systems">Connected Systems</Link>, or those test orders cannot be sent.</Alert>}
+      {needsLive && !v.hasLiveKey && <Alert kind="warn">Real mailing needs the mail house’s live key (or its account for real mailing), which has not been entered. Add it on <Link to="/connected-systems">Connected Systems</Link>, or those cards cannot be sent.</Alert>}
+      {needsTest && !v.hasTestKey && <Alert kind="warn">Test mailing needs the mail house’s test key (or its staging account), which has not been entered. Add it on <Link to="/connected-systems">Connected Systems</Link>, or those test orders cannot be sent.</Alert>}
 
       {v.restaurants.length > 0 && (
         <>

@@ -86,28 +86,39 @@ public class CardCodes(IServiceScopeFactory scopes, IDataProtectionProvider prot
     public string Url(Guid id, string siteOrigin) => $"{siteOrigin.TrimEnd('/')}/v/{CodeFor(id)}";
 
     /// <summary>
-    /// A QR code as a picture that can be placed in a page or a printed card (an SVG in a data address, so nothing
-    /// has to be downloaded to show it). Medium error correction, so a scuffed or creased card still scans.
+    /// A QR code as squares: how many it is across (its quiet border included), and each run of dark squares in a
+    /// row, joined into one rectangle to keep the picture small. Medium error correction.
     /// </summary>
-    public static string QrDataUri(string text)
+    public static (int Size, List<(int X, int Y, int Length)> Runs) QrRuns(string text)
     {
         using var generator = new QRCodeGenerator();
         using var data = generator.CreateQrCode(text, QRCodeGenerator.ECCLevel.M);
         var rows = data.ModuleMatrix;
         var n = rows.Count;
-        var path = new StringBuilder();
+        var runs = new List<(int, int, int)>();
         for (var y = 0; y < n; y++)
         {
             var row = rows[y];
             for (var x = 0; x < n; x++)
             {
                 if (!row[x]) continue;
-                // Join a run of dark squares into one rectangle to keep the picture small.
                 var start = x;
                 while (x + 1 < n && row[x + 1]) x++;
-                path.Append($"M{start} {y}h{x - start + 1}v1h-{x - start + 1}z");
+                runs.Add((start, y, x - start + 1));
             }
         }
+        return (n, runs);
+    }
+
+    /// <summary>
+    /// A QR code as a picture that can be placed in a page or a printed card (an SVG in a data address, so nothing
+    /// has to be downloaded to show it). Medium error correction, so a scuffed or creased card still scans.
+    /// </summary>
+    public static string QrDataUri(string text)
+    {
+        var (n, runs) = QrRuns(text);
+        var path = new StringBuilder();
+        foreach (var (x, y, length) in runs) path.Append($"M{x} {y}h{length}v1h-{length}z");
         var svg = $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {n} {n}\" shape-rendering=\"crispEdges\"><rect width=\"{n}\" height=\"{n}\" fill=\"#fff\"/><path d=\"{path}\" fill=\"#000\"/></svg>";
         return "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
     }

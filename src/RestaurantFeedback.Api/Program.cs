@@ -136,6 +136,12 @@ if (postGrid.Sample && builder.Environment.IsDevelopment())
     builder.Services.AddSingleton<IPostGridMailer, SamplePostGridMailer>();
 else
     builder.Services.AddHttpClient<IPostGridMailer, PostGridMailer>();
+// The other mail houses the System Administrator can choose on Connected Systems; ICardMailer sends each card to the right one.
+builder.Services.AddSingleton(config.GetSection("Lob").Get<LobOptions>() ?? new LobOptions());
+builder.Services.AddSingleton(config.GetSection("Click2Mail").Get<Click2MailOptions>() ?? new Click2MailOptions());
+builder.Services.AddHttpClient<LobMailer>();
+builder.Services.AddHttpClient<Click2MailMailer>(c => c.Timeout = TimeSpan.FromSeconds(60));
+builder.Services.AddTransient<ICardMailer, CardMailers>();
 if (usps.Sample && builder.Environment.IsDevelopment())
     builder.Services.AddSingleton<IAddressVerifier, SampleAddressVerifier>();
 else

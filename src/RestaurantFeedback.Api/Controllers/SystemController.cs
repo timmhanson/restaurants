@@ -135,6 +135,7 @@ public class SystemController(AppDbContext db, AuditService audit, CurrentUserPr
                 Printed = c.PrintedAt != null, Redeemed = c.RedeemedOn != null, FollowedUp = c.FollowedUpOn != null,
                 PostageCents = c.PostageTest ? 0 : (c.PostageCents ?? 0),
                 MailedByPostGrid = c.MailId != null && !c.MailTest && c.MailStatus != MailStatuses.Cancelled,
+                MailProvider = c.MailProvider,
                 MailEstimateCents = c.MailId != null && !c.MailTest && c.MailStatus != MailStatuses.Cancelled ? (c.MailEstimateCents ?? 0) : 0,
                 MailFeeCents = c.MailId != null && !c.MailTest && c.MailStatus != MailStatuses.Cancelled ? (c.MailFeeCents ?? 0) : 0
             }).ToListAsync();
@@ -211,6 +212,7 @@ public class SystemController(AppDbContext db, AuditService audit, CurrentUserPr
         public bool FollowedUp { get; init; }
         public int PostageCents { get; init; }
         public bool MailedByPostGrid { get; init; }
+        public string? MailProvider { get; init; }
         public int MailEstimateCents { get; init; }
         public int MailFeeCents { get; init; }
     }
@@ -228,6 +230,7 @@ public class SystemController(AppDbContext db, AuditService audit, CurrentUserPr
             Printed = list.Count(c => c.Printed), Redeemed = list.Count(c => c.Redeemed), FollowedUp = list.Count(c => c.FollowedUp),
             PostageCents = list.Sum(c => c.PostageCents),
             MailedByPostGrid = list.Count(c => c.MailedByPostGrid),
+            MailedBy = list.Where(c => c.MailedByPostGrid).GroupBy(c => MailServices.Name(c.MailProvider)).Select(g => new SourceCount(g.Key, g.Count())).OrderByDescending(x => x.Count).ThenBy(x => x.Name).ToList(),
             MailEstimateCents = list.Sum(c => c.MailEstimateCents),
             MailFeeCents = list.Sum(c => c.MailFeeCents)
         };

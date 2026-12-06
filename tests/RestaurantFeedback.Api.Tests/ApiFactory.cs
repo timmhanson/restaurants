@@ -56,6 +56,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public FakePayments Payments { get; } = new();
     public FakeAiDrafter Ai { get; } = new();
     public FakeCulversSite Culvers { get; } = new();
+    public FakeLob Lob { get; } = new();
+    public FakeClick2Mail Click2Mail { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -70,6 +72,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddSingleton<IPaymentProvider>(Payments);
             services.AddSingleton<IAiDrafter>(Ai);
             services.AddHttpClient<CulversLocator>().ConfigurePrimaryHttpMessageHandler(() => Culvers);
+            services.AddHttpClient<LobMailer>().ConfigurePrimaryHttpMessageHandler(() => Lob);
+            services.AddHttpClient<Click2MailMailer>().ConfigurePrimaryHttpMessageHandler(() => Click2Mail);
         });
     }
 

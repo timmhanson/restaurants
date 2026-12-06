@@ -2,7 +2,7 @@ import CorrectAddressModal from '../components/CorrectAddressModal'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, downloadBlob } from '../api/client'
-import type { CommentSummary, MailOutcome, MailPreview, MailStatus, MailStatusInfo, PagedResult, PrintConfig } from '../api/types'
+import type { CardArea, CommentSummary, MailOutcome, MailPreview, MailStatus, MailStatusInfo, PagedResult, PrintConfig } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { AddressBadge } from '../components/AddressCheckNote'
 import { followUpsChanged } from '../components/FollowUpNotice'
@@ -19,6 +19,7 @@ export const MAIL_STATUS: Record<MailStatus, { label: string; kind: 'neutral' | 
   processed_for_delivery: { label: 'handed to USPS', kind: 'ok' },
   completed: { label: 'mailed', kind: 'ok' },
   cancelled: { label: 'cancelled', kind: 'neutral' },
+  problem: { label: 'held up', kind: 'danger' },
 }
 
 export function MailStatusBadge({ status, test }: { status?: MailStatus | null; test?: boolean }) {
@@ -33,6 +34,12 @@ export function MailStatusBadge({ status, test }: { status?: MailStatus | null; 
 }
 
 /** A part of the back that is printed over when the card is mailed, drawn on top of the preview (never sent to the printer). */
+/** Where the address and the barcode are printed when the server names no areas. */
+const USUAL_AREAS: CardArea[] = [
+  { x: 3.645, y: 0, w: 2.355, h: 4, kind: 'address' },
+  { x: 1.375, y: 3.395, w: 2.27, h: 0.605, kind: 'barcode' },
+]
+
 function MailZone({ left, top, width, height, scale, children }: { left: number; top: number; width: number; height: number; scale: number; children: string }) {
   return (
     <div
@@ -61,19 +68,27 @@ function useFit(scale: number) {
 
 /**
  * One side of the card, drawn from the same HTML the printer receives, scaled to fit. With mailZones (the back), the
- * areas the mail house prints over are shaded: the guest's address and postage on the right, and a barcode strip.
+ * areas the mail house prints over are shaded: the guest's address and postage, and a barcode strip. The server says
+ * where they are (they differ from one mail house to another); without that, the usual ones are shown.
  */
-export function Side({ html, label, scale: asked = 0.56, mailZones = false }: { html: string; label: string; scale?: number; mailZones?: boolean }) {
+export function Side({ html, label, scale: asked = 0.56, mailZones = false, areas }: { html: string; label: string; scale?: number; mailZones?: boolean; areas?: CardArea[] }) {
+  // Inches on the trimmed card become pixels on the 600 x 408 artwork, which has an eighth of an inch of bleed all round.
+  const zones = (areas?.length ? areas : USUAL_AREAS).map((a) => {
+    const left = (a.x + 0.125) * 96
+    const top = (a.y + 0.125) * 96
+    return { left, top, width: a.x + a.w >= 5.99 ? 600 - left : a.w * 96, height: a.y + a.h >= 3.99 ? 408 - top : a.h * 96, barcode: a.kind === 'barcode' }
+  })
   // The card is 6.25 x 4.25 inches, 600 x 408 pixels at full size. On a phone it is drawn smaller, so the whole card is in view.
   const scale = useFit(asked)
   return (
     <figure style={{ margin: 0 }}>
       <div style={{ position: 'relative', width: 600 * scale, height: 408 * scale, overflow: 'hidden', border: '1px solid var(--border)', borderRadius: 4, background: '#fff' }}>
         {mailZones && (
-          <>
-            <MailZone left={362} top={0} width={238} height={408} scale={scale}>The guest’s address and the postage are printed here</MailZone>
-            <MailZone left={144} top={338} width={218} height={70} scale={scale}>Barcode</MailZone>
-          </>
+          zones.map((z, i) => (
+            <MailZone key={i} left={z.left} top={z.top} width={z.width} height={z.height} scale={scale}>
+              {z.barcode ? 'Barcode' : 'The guest’s address and the postage are printed here'}
+            </MailZone>
+          ))
         )}
         <iframe
           title={label}
@@ -266,7 +281,7 @@ export default function MailCardsPage() {
             {preview ? (
               <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
                 <Side html={preview.frontHtml} label="Front" />
-                <Side html={preview.backHtml} label="Back (the shaded areas are printed over when it is mailed)" mailZones />
+                <Side html={preview.backHtml} label="Back (the shaded areas are printed over when it is mailed)" mailZones areas={preview.addressAreas} />
               </div>
             ) : (
               <Spinner label="Drawing the card…" />

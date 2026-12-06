@@ -88,7 +88,8 @@ public class SourceAndPasswordTests(ApiFactory factory)
             // Reports count whatever each group calls its ways.
             var analytics = (await owner.GetFromJsonAsync<AnalyticsDto>("/api/analytics"))!;
             Assert.Contains(analytics.BySource, x => x.Label == "At the counter");
-            var report = (await admin.GetFromJsonAsync<SystemReport>($"/api/system/reports?groupIds={me.GroupId}"))!;
+            // The cards' visits are on a fixed day, so the report is asked for that month by name (its usual range is the last 30 days).
+            var report = (await admin.GetFromJsonAsync<SystemReport>($"/api/system/reports?groupIds={me.GroupId}&from=2026-11-01&to=2026-11-30"))!;
             Assert.Contains(report.Totals.Sources, x => x.Name == "At the counter" && x.Count >= 1);
             Assert.Contains(report.Totals.Sources, x => x.Name == "SMG survey");
 
