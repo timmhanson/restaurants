@@ -58,6 +58,14 @@ See README.md for the architecture, roles and deployment.
   first print; the System Administrator can switch it off). Anyone who can print can incur it, so it has no separate
   permission; it still needs the amount shown and confirmed before printing, and an audit row. To the group it is
   "what a card you print yourself costs", never "the site's fee".
+- **The card a group prints itself can be laid out in the card designer** (`PostcardSettings.Items`,
+  `PrintLayoutController`). It starts from the card as it is mailed (`CardElements.PrintStart`). On pre-printed stock
+  only what differs from card to card is printed (`CardMerge.PerCard`, and the QR code); the rest is a faint guide on
+  screen that must never reach the paper (class `print-guide`). The browser draws it with
+  `web/src/components/CardItems.tsx`, which mirrors `CardElements.Render`: change them together, and add a new
+  per-card field to `CardMerge.PerCard`. The assistant finding the blanks on a picture of the card is free, counted
+  with the group's free card designs, and made safe by `AiLayout.Items` before anyone sees it. Only the group's
+  administrators change the layout.
 - **Credit given to a group is a ledger, not a number.** A credit (`GroupCredit`) needs a reason and details, a
   confirmation naming the amount, a key so it cannot be recorded twice, and an audit row. Lines are never edited
   or removed: a mistake is put right with a new line (take back, or cancel the bill to return it). Only System

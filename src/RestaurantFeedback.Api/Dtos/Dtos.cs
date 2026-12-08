@@ -558,6 +558,17 @@ public record CardDesignDto(string Scope, int? RestaurantId, string Name, bool C
 public record CardDesignScope(string Scope, int? RestaurantId, string Name, bool CanEdit, bool HasOwn);
 /// <summary>"Design it for me": whether it is offered to this person for this card, and how many of the group's free tries are used.</summary>
 public record CardDesignHelp(bool Available, int Used, int Allowed);
+/// <summary>A field of the card a group prints itself. PerCard: it differs from card to card, so it is what pre-printed stock gets printed.</summary>
+public record PrintField(string Key, string Label, string Sample, bool PerCard);
+/// <summary>
+/// What draws the card a group prints itself when it is laid out in the designer: the card's ink colour and pictures,
+/// its fields, and for each restaurant what the fields that do not change from card to card print (Values, by restaurant id).
+/// </summary>
+/// <param name="CanEdit">This person may change the layout (the group's administrators).</param>
+/// <param name="Help">Whether the assistant can find the blanks on a picture of the card, and the group's free tries.</param>
+public record PrintKit(bool CanEdit, string Ink, List<CardImageDto> Pictures, List<PrintField> Fields, string SampleQr, Dictionary<int, Dictionary<string, string>> Values, CardDesignHelp Help);
+/// <summary>Where the assistant found the blanks, as items for the designer, and the group's tries.</summary>
+public record PrintLayoutSuggestion(List<CardElement> Items, int Used, int Allowed);
 /// <summary>One design the assistant offers: a name, what it is going for, and the card's fields ready for the designer and the preview.</summary>
 public record CardDesignSuggestion(string Name, string Why, CardDesignFields Fields);
 public record CardDesignSuggestions(List<CardDesignSuggestion> Options, int Used, int Allowed);

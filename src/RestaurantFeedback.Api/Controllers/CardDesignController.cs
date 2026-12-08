@@ -231,6 +231,9 @@ public class CardDesignController(AppDbContext db, AuditService audit, CurrentUs
         var used = all.Where(x => x.Id == mine.Id || t.Restaurant is null)
             .SelectMany(x => new[] { x.BackLayoutJson, x.FrontLayoutJson }).SelectMany(j => CardElements.Parse(j) ?? [])
             .Where(e => e.Type == CardElements.Image && e.Image is not null).Select(e => e.Image!).ToHashSet();
+        // The card the group prints itself places the group card's pictures too (PostcardSettings.Items).
+        if (t.Restaurant is null)
+            used.UnionWith(((await settingsStore.GetAsync(t.GroupId, ct)).Postcard?.Items ?? []).Where(e => e.Type == CardElements.Image && e.Image is not null).Select(e => e.Image!));
         var unused = (await db.CardImages.Where(i => i.DesignId == mine.Id && i.Kind.StartsWith("el-")).ToListAsync(ct)).Where(i => !used.Contains(i.Kind)).ToList();
         if (unused.Count == 0) return;
         db.CardImages.RemoveRange(unused);
@@ -313,6 +316,7 @@ public class CardDesignController(AppDbContext db, AuditService audit, CurrentUs
         var sampleRestaurant = await SampleRestaurant(t, ct);
         var groupRow = await db.GroupBilling.AsNoTracking().FirstOrDefaultAsync(b => b.GroupId == t.GroupId, ct);
         var merge = CardMerge.For(SampleCard(settings, sampleRestaurant, GroupPolicy.Signature(groupRow, sampleRestaurant)), sampleRestaurant, settings.CouponValidityMonths, look);
-        return CardMerge.Fields.Select(f => new CardMergeField(f.Key, f.Label, merge.Values.GetValueOrDefault(f.Key, ""))).ToList();
+        // The guest's address is not offered here: the mail house prints it in its own area.
+        return CardMerge.Fields.Where(f => !CardMerge.PrintOnly.Contains(f.Key)).Select(f => new CardMergeField(f.Key, f.Label, merge.Values.GetValueOrDefault(f.Key, ""))).ToList();
     }
 }

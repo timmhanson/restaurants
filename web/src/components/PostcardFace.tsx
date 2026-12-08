@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react'
-import type { CommentSummary, PostcardFieldKey, PostcardSettings, RestaurantDto } from '../api/types'
+import type { CommentSummary, PostcardFieldKey, PostcardSettings, PrintKit, RestaurantDto } from '../api/types'
+import { FONT_FACES, drawItem } from './CardItems'
 import { fmtDate } from './ui'
 
 /** What goes on a card. A CommentSummary has all of it; the settings page passes a sample. */
@@ -36,6 +37,26 @@ export function cardValues(c: CardContent): Record<PostcardFieldKey, string> {
   }
 }
 
+/** A date as the mailed card prints it: Dec 8, 2026. */
+function cardDay(d?: string | null): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d ?? '')
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''
+}
+
+/**
+ * What each field prints on one card laid out in the designer: the restaurant's own words from the server, and this
+ * card's offer, dates, signature and guest. A card that carries no signature takes the restaurant's.
+ */
+export function designedValues(c: CardContent, kit: PrintKit, restaurantId?: number, withAddress = true): Record<string, string> {
+  const fixed = (restaurantId != null ? kit.values[restaurantId] : undefined) ?? Object.values(kit.values)[0] ?? {}
+  const v = cardValues(c)
+  return {
+    ...fixed,
+    offer: v.offer.trim(), dateIssued: cardDay(c.dateIssued), goodUntil: cardDay(c.expiresOn), authorizedBy: v.authorizedBy.trim() || fixed.authorizedBy || '',
+    guest: v.guestName, guestStreet: withAddress ? v.street : '', guestCityStateZip: withAddress ? v.cityStateZip : '',
+  }
+}
+
 export const hasMailingAddress = (c: CardContent) => Boolean(c.streetAddress?.trim() && c.city?.trim() && c.state?.trim() && c.zip?.trim())
 
 /**
@@ -53,6 +74,7 @@ export default function PostcardFace({
   withAddress = true,
   outline = false,
   qr,
+  kit,
 }: {
   card: CardContent
   settings: PostcardSettings
@@ -62,10 +84,36 @@ export default function PostcardFace({
   outline?: boolean
   /** The card's QR code as a picture address, or "sample" to show where it goes. Left out, no code is printed. */
   qr?: string
+  /** For a card laid out in the designer (see usePrintKit). Until it has arrived the card is drawn empty. */
+  kit?: PrintKit | null
 }) {
   const v = cardValues(card)
   const size: CSSProperties = { width: `${settings.widthIn}in`, height: `${settings.heightIn}in`, fontSize: `${settings.fontPt}pt` }
   const shift = `translate(${settings.nudgeXIn}in, ${settings.nudgeYIn}in)`
+
+  // Laid out in the card designer. On pre-printed stock only what is filled in for each card reaches the paper:
+  // the rest is drawn faintly on the screen and hidden when the page prints (class print-guide).
+  if (settings.layout === 'designed' && settings.items?.length) {
+    const preprinted = settings.stock === 'Preprinted'
+    const perCard = new Set((kit?.fields ?? []).filter((f) => f.perCard).map((f) => f.key))
+    const values = kit ? designedValues(card, kit, restaurant?.id, withAddress) : {}
+    return (
+      <div className={`print-card designed ${preprinted ? 'preprinted' : ''} ${outline ? 'outlined' : ''}`} style={size} aria-busy={!kit}>
+        <style>{FONT_FACES}</style>
+        {kit && (
+          <div className="print-shift" style={{ transform: shift }}>
+            {settings.items.map((el, i) => {
+              // With postage bought, the address side is the provider's label: the guest's address is left off this side.
+              // So is the place for a stamp (the items a layout starts with: CardElements.PrintStart).
+              if (!withAddress && (el.id === 'stamp' || el.id === 'stampnote' || /\{guest(Street|CityStateZip)\}/.test(`${el.text ?? ''}${el.value ?? ''}`))) return null
+              const drawn = drawItem(el, { values, ink: kit.ink, picture: (kind) => kit.pictures.find((p) => p.kind === kind)?.url, qr, mode: preprinted ? 'guide' : 'all', perCard })
+              return drawn && <div key={el.id} style={{ position: 'absolute', left: `${el.x}in`, top: `${el.y}in`, width: `${el.w}in`, boxSizing: 'border-box', zIndex: i + 1 }}>{drawn}</div>
+            })}
+          </div>
+        )}
+      </div>
+    )
+  }
 
   if (settings.stock === 'Preprinted') {
     return (

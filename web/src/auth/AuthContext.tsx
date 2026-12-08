@@ -58,6 +58,7 @@ const defaultSettings: GroupSettings = {
       authorizedBy: { x: 1.6, y: 2.75, show: true }, guestName: { x: 3.45, y: 1.7, show: true }, street: { x: 3.45, y: 2.1, show: true },
       cityStateZip: { x: 3.45, y: 2.5, show: true }, qr: { x: 4.9, y: 1.75, show: true },
     },
+    layout: 'positions', items: [],
   },
 }
 

@@ -318,6 +318,22 @@ public class FakeAiDrafter : IAiDrafter
     public string? LastModel { get; private set; }
 
     public AiDesignAsk? LastDesign { get; private set; }
+    public AiLayoutAsk? LastLayout { get; private set; }
+
+    /// <summary>Answers with blanks that need tidying: one twice, one off the card, one of a kind the site does not know, and a QR space that is too small.</summary>
+    public Task<AiLayoutAnswer> LayoutAsync(AiLayoutAsk ask, CancellationToken ct = default)
+    {
+        Calls++;
+        LastLayout = ask;
+        if ((ask.Notes ?? "").Contains("Outage")) throw new AiException("The assistant could not be reached. Try again in a minute. This try is not counted.", "Anthropic could not be reached.");
+        return Task.FromResult(new AiLayoutAnswer(
+        [
+            new() { Field = "offer", X = 0.2, Y = 0.5, W = 0.4, H = 0.05 }, new() { Field = "offer", X = 0.9, Y = 0.9, W = 0.1, H = 0.05 },
+            new() { Field = "dateIssued", X = 7, Y = -3, W = double.NaN, H = 0.05 }, new() { Field = "authorizedBy", X = 0.25, Y = 0.75, W = 0.3, H = 0.07 },
+            new() { Field = "address", X = 0.6, Y = 0.4, W = 0.38, H = 0.45 }, new() { Field = "qr", X = 0.5, Y = 0.1, W = 0.01, H = 0.01 },
+            new() { Field = "script", X = 0.1, Y = 0.1, W = 0.1, H = 0.1 },
+        ], 2600, 300));
+    }
 
     public Task<AiDesignAnswer> DesignAsync(AiDesignAsk ask, CancellationToken ct = default)
     {

@@ -46,6 +46,11 @@ public class CardElement
     public double Thickness { get; set; } = 0.75;
     /// <summary>For a picture: which uploaded picture it shows (backlogo, footer, logo, photo, picture, or one of its own such as el-ab12cd).</summary>
     public string? Image { get; set; }
+    /// <summary>
+    /// Only for the card a group prints itself on pre-printed stock, where words, lines and pictures are taken to be
+    /// on the card already and only what is filled in for each card is printed: this item is printed all the same.
+    /// </summary>
+    public bool Always { get; set; }
 }
 
 /// <summary>
@@ -77,8 +82,16 @@ public record CardMerge(Dictionary<string, string> Values)
         ("restaurant", "Restaurant name"), ("restaurantState", "Restaurant name and state"), ("street", "Restaurant street"),
         ("cityStateZip", "Restaurant city, state and zip"), ("website", "Web address"), ("offer", "The offer"), ("dateIssued", "Date issued"),
         ("goodUntil", "Good until"), ("months", "How long it is good for"), ("authorizedBy", "Authorized by"), ("guest", "Guest name"),
-        ("legal", "Small print"), ("note", "Note from the restaurant")
+        ("legal", "Small print"), ("note", "Note from the restaurant"), ("guestStreet", "Guest's street address"), ("guestCityStateZip", "Guest's city, state and zip")
     ];
+
+    /// <summary>
+    /// The fields that differ from card to card. On pre-printed stock these are all that is printed: everything else
+    /// is on the card already. The guest's address is only for cards printed in the restaurant: a mail house prints it itself.
+    /// </summary>
+    public static readonly string[] PerCard = ["offer", "dateIssued", "goodUntil", "authorizedBy", "guest", "guestStreet", "guestCityStateZip"];
+    /// <summary>The fields only the card printed in the restaurant offers.</summary>
+    public static readonly string[] PrintOnly = ["guestStreet", "guestCityStateZip"];
 
     public static CardMerge For(GuestComment c, Restaurant r, int validityMonths, CardLook look)
     {
@@ -100,7 +113,9 @@ public record CardMerge(Dictionary<string, string> Values)
             ["authorizedBy"] = CardSignature.For(c, r, look.TeamSignature),
             ["guest"] = $"{c.GuestFirstName} {c.GuestLastName}".Trim(),
             ["legal"] = string.IsNullOrWhiteSpace(look.LegalText) ? CardBacks.DefaultLegal : look.LegalText.Trim(),
-            ["note"] = (look.BackMessage ?? "").Trim()
+            ["note"] = (look.BackMessage ?? "").Trim(),
+            ["guestStreet"] = (c.StreetAddress ?? "").Trim(),
+            ["guestCityStateZip"] = string.Join(' ', new[] { string.Join(", ", new[] { c.City, c.State }.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!.Trim())), (c.Zip ?? "").Trim() }.Where(s => s.Length > 0))
         });
     }
 
@@ -264,6 +279,26 @@ public static class CardElements
         }
         return null;
     }
+
+    /// <summary>
+    /// What a card printed in the restaurant starts from: the back of the card as it is mailed, with the guest's
+    /// address (which a mail house prints itself) and a place for the stamp. On pre-printed stock only what is
+    /// filled in for each card is printed, so the same arrangement lines up with cards printed from that design.
+    /// </summary>
+    public static List<CardElement> PrintStart(IEnumerable<CardElement> back)
+    {
+        var ids = new HashSet<string>();
+        var list = back.Select(e => Copy(e)).ToList();
+        foreach (var e in list)
+            if (string.IsNullOrWhiteSpace(e.Id) || !ids.Add(e.Id)) e.Id = NewId(ids);
+        string Id(string wanted) => ids.Add(wanted) ? wanted : NewId(ids);
+        list.Add(new() { Id = Id("stamp"), Type = Box, X = 4.98, Y = 0.2, W = 0.82, H = 0.95, Thickness = 0.5, Color = "#8a8a8a" });
+        list.Add(new() { Id = Id("stampnote"), Type = Text, X = 4.98, Y = 0.52, W = 0.82, Size = 6.5, Align = "center", Color = "#8a8a8a", Text = "Place\nstamp\nhere" });
+        list.Add(new() { Id = Id("to"), Type = Text, X = 3.95, Y = 1.85, W = 1.95, Size = 10.5, LineHeight = 1.3, Color = "#1d1d1f", Text = "{guest}\n{guestStreet}\n{guestCityStateZip}" });
+        return list;
+    }
+
+    private static CardElement Copy(CardElement e) => (CardElement)JsonSerializer.Deserialize(JsonSerializer.Serialize(e, Json), typeof(CardElement), Json)!;
 
     private static string NewId(HashSet<string> taken)
     {

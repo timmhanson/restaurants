@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { mailedForYouHint } from './PrintCenterPage'
 import { api } from '../api/client'
+import { usePrintKit } from '../api/printKit'
 import type { CardQr, CommentSummary, PagedResult, PostageOutcome, PrintConfig } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { AddressBadge } from '../components/AddressCheckNote'
@@ -36,6 +37,8 @@ export default function PrintCardsPage() {
   const printing = useRef(false)
   // Each card's QR code, which leads staff back to the card's record after signing in.
   const [qrs, setQrs] = useState<Record<number, string>>({})
+  // A card laid out in the card designer needs its pictures and each restaurant's own words before it can be drawn.
+  const { kit, error: kitError } = usePrintKit(settings?.postcard.layout === 'designed')
   useEffect(() => {
     if (!ids.length) return
     api.post<CardQr[]>('/comments/qr', { commentIds: ids })
@@ -70,8 +73,10 @@ export default function PrintCardsPage() {
     return () => window.removeEventListener('afterprint', after)
   }, [])
 
-  if (!settings || cards === null) return <Spinner label="Getting the cards ready…" />
+  if (!settings || cards === null || (settings.postcard.layout === 'designed' && !kit && !kitError)) return <Spinner label="Getting the cards ready…" />
   const card = settings.postcard
+  // Nothing may be printed (or charged) while the card's layout could not be loaded: the cards would come out empty.
+  const noLayout = card.layout === 'designed' && !kit
   const labelOf = (c: CommentSummary) => (postage === 'bought' ? (outcomes[c.id]?.labelUrl ?? c.postageLabelUrl ?? null) : null)
   const mailable = cards.filter(hasMailingAddress)
   const needPostage = postage === 'bought' ? mailable.filter((c) => !labelOf(c)) : []
@@ -133,6 +138,10 @@ export default function PrintCardsPage() {
             <button type="button" className="btn" onClick={() => (done ? nav('/print') : nav(-1))}>{done ? 'Back to Print cards' : 'Cancel'}</button>
           </div>
           {error && <Alert kind="error" onClose={() => setError(null)}>{error}</Alert>}
+          {kitError && <Alert kind="error">The card’s layout could not be loaded, so nothing can be printed yet: {kitError} Reload the page to try again.</Alert>}
+          {card.layout === 'designed' && card.stock === 'Preprinted' && kit && (
+            <p className="muted small" style={{ margin: 0 }}>Anything faint on the cards below is on your pre-printed cards already and is not printed.</p>
+          )}
           {done ? (
             <Alert kind="success">{done}</Alert>
           ) : cards.length === 0 ? (
@@ -203,7 +212,7 @@ export default function PrintCardsPage() {
                     {busy ? 'Buying postage…' : `Buy postage for ${needPostage.length} card${needPostage.length === 1 ? '' : 's'}`}
                   </button>
                 ) : (
-                  <button type="button" className="btn btn-primary" onClick={() => (feeTotal > 0 ? setConfirmFee(true) : print())} disabled={busy}>
+                  <button type="button" className="btn btn-primary" onClick={() => (feeTotal > 0 ? setConfirmFee(true) : print())} disabled={busy || noLayout}>
                     Print {cards.length} card{cards.length === 1 ? '' : 's'}{feeTotal > 0 ? ` (${money(feeTotal)})` : ''}
                   </button>
                 )}
@@ -231,7 +240,7 @@ export default function PrintCardsPage() {
                 {label && <Badge kind={c.postageTest || outcomes[c.id]?.test ? 'warn' : 'accent'}>{c.postageTest || outcomes[c.id]?.test ? 'test postage' : 'postage bought'}</Badge>}
               </div>
               <div className="print-scroll">
-                <PostcardFace card={c} settings={card} restaurant={restaurants.find((r) => r.id === c.restaurantId)} validityMonths={settings.couponValidityMonths} withAddress={!label} outline qr={qrs[c.id]} />
+                <PostcardFace card={c} settings={card} restaurant={restaurants.find((r) => r.id === c.restaurantId)} validityMonths={settings.couponValidityMonths} withAddress={!label} outline qr={qrs[c.id]} kit={kit} />
               </div>
               {label && (
                 <div className="print-scroll">

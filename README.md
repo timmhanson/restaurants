@@ -300,6 +300,22 @@ real size. Investment group settings choose the stock:
   each at a position measured in inches from the card's top-left corner, with a nudge for the printer.
 - **Blank postcards:** the whole card is printed, with the return address and a box for the stamp.
 
+Either stock can be **laid out in the card designer** instead (`PostcardSettings.Layout` "designed", its items in
+`PostcardSettings.Items`, saved with the group's settings; `PrintLayoutController`, `/api/print-layout`). The
+layout **starts from the group's card as it is mailed** (`CardElements.PrintStart`: the back of the mailed card,
+the guest's address, which a mail house prints itself, and a box for the stamp), so a card printed in the
+restaurant matches one that is mailed. On **blank** stock every item is printed. On **pre-printed** stock the
+wording, lines and pictures are taken to be on the card already, so only what differs from card to card is
+printed, each exactly where its item sits: the offer, the dates, the signature, the guest's name and address
+(`CardMerge.PerCard`) and the QR code. Everything else is drawn faintly on the screen to line things up with and
+never reaches the paper (class `print-guide`, hidden when printing); an item ticked "Print all of this, it is not
+on my cards" prints in full. The browser draws the items itself (`web/src/components/CardItems.tsx`, which
+mirrors `CardElements.Render`). **The assistant can find the blanks, free**: a group administrator uploads a scan
+or a straight-on photo of the pre-printed card and the assistant places an item over each blank it finds
+(`IAiDrafter.LayoutAsync`, made safe by `AiLayout.Items`), with the picture laid underneath as a guide that is
+never printed. Each try is logged as an `AiRequest` of kind "design" and counted with the group's free card
+designs; a failed try is not counted. Only the group's administrators change the layout; anyone who prints reads it.
+
 Settings shows a real-size preview and prints a test card. After the print dialog closes, one confirmation
 marks every card as sent (reply method "Mailed coupon card") and records the print in the card's history.
 

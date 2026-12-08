@@ -201,6 +201,10 @@ export interface PostcardSettings {
   fontPt: number
   allowBoughtPostage: boolean
   fields: Record<PostcardFieldKey, PostcardField>
+  /** positions: the table of blanks (or the site's own card on blank stock). designed: the items below, placed in the card designer. */
+  layout: 'positions' | 'designed'
+  /** The card as laid out in the designer, on a 6 x 4 inch card. On pre-printed stock only what is filled in for each card is printed. */
+  items: CardElement[]
 }
 export interface PrintConfig {
   postageAvailable: boolean
@@ -294,9 +298,21 @@ export type CardFont = 'sans' | 'geometric' | 'narrow' | 'script'
 export interface CardElement {
   id: string; type: CardElementType; x: number; y: number; w: number; h: number; text?: string | null; value?: string | null
   font: CardFont; valueFont?: CardFont | null; valueSize?: number; size: number; bold: boolean; italic: boolean; lineUnderLabel: boolean; align: 'left' | 'center' | 'right'; color: string; lineHeight: number; thickness: number; image?: string | null
+  /** On the card a group prints itself on pre-printed stock: printed in full, though it is not something filled in for each card. */
+  always?: boolean
 }
 /** A field a card's words can carry, with what it prints on the sample card. */
-export interface CardMergeField { key: string; label: string; sample: string }
+export interface CardMergeField { key: string; label: string; sample: string; /** It differs from card to card (the card a group prints itself). */ perCard?: boolean }
+/**
+ * What draws the card a group prints itself when it is laid out in the designer: its ink colour and pictures, its
+ * fields, and for each restaurant (by id) what the fields that do not change from card to card print.
+ */
+export interface PrintKit {
+  canEdit: boolean; ink: string; pictures: CardImage[]; fields: CardMergeField[]; sampleQr: string; values: Record<number, Record<string, string>>
+  /** Whether the assistant can find the blanks on a picture of the card, and the group's free tries. */
+  help: { available: boolean; used: number; allowed: number }
+}
+export interface PrintLayoutSuggestion { items: CardElement[]; used: number; allowed: number }
 /** fromGroup: borrowed from the group's card, because this restaurant has not uploaded its own. */
 export interface CardImage { kind: CardImageKind; url: string; widthPx?: number | null; heightPx?: number | null; bytes: number; uploadedAt: string; uploadedBy: string; fromGroup: boolean }
 export interface CardDesignFields {

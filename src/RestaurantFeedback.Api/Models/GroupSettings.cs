@@ -1,3 +1,5 @@
+using RestaurantFeedback.Api.Services;
+
 namespace RestaurantFeedback.Api.Models;
 
 /// <summary>
@@ -73,6 +75,8 @@ public class PostcardSettings
 {
     public const string Preprinted = "Preprinted";
     public const string Blank = "Blank";
+    /// <summary>How the card is laid out: the table of positions below (and the built-in card on blank stock), or items placed in the card designer.</summary>
+    public const string Positions = "positions", Designed = "designed";
     /// <summary>The QR code is a blank like the others: a square printed with its top-left corner at its position.</summary>
     public const string QrField = "qr";
     public const double QrSizeIn = 0.75;
@@ -90,6 +94,15 @@ public class PostcardSettings
     public bool AllowBoughtPostage { get; set; } = true;
     /// <summary>Where each blank is printed on pre-printed stock.</summary>
     public Dictionary<string, PostcardField> Fields { get; set; } = Defaults();
+    /// <summary>"positions" (the table above, or the built-in card on blank stock) or "designed" (the items below).</summary>
+    public string Layout { get; set; } = Positions;
+    /// <summary>
+    /// The card as laid out in the card designer, on a 6 x 4 inch card. On blank stock every item is printed. On
+    /// pre-printed stock the words, lines and pictures are taken to be on the card already, so only what is filled in
+    /// for each card is printed (the offer, the dates, the signature, the guest and their address, the QR code),
+    /// each exactly where the item puts it; the rest shows faintly in the designer to line things up with.
+    /// </summary>
+    public List<CardElement> Items { get; set; } = [];
 
     public static Dictionary<string, PostcardField> Defaults() => new()
     {
@@ -122,6 +135,9 @@ public class PostcardSettings
             f.Y = Math.Clamp(f.Y, 0, HeightIn);
         }
         foreach (var extra in Fields.Keys.Except(FieldKeys).ToList()) Fields.Remove(extra);
+        Items ??= [];
+        if (Items.Count > CardElements.Max) Items = Items.Take(CardElements.Max).ToList();
+        Layout = Layout == Designed && Items.Count > 0 ? Designed : Positions;
     }
 }
 

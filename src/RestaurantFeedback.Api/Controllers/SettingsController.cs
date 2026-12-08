@@ -43,6 +43,8 @@ public class SettingsController(IGroupSettingsStore store, AuditService audit, C
         if (settings.ReasonCategories.Count == 0) return BadRequest(new { message = "At least one reason category is required." });
         settings.CouponValidityMonths = Math.Clamp(settings.CouponValidityMonths, 1, 24);
         settings.Postcard ??= new PostcardSettings();
+        // A card laid out in the designer is checked and tidied like the mailed card's, so nothing typed there can print as anything but words.
+        if (settings.Postcard.Items is { Count: > 0 } items && CardElements.Clean(items) is { } wrong) return BadRequest(new { message = wrong });
         settings.Postcard.Normalize();
         settings.FollowUpDays = Math.Clamp(settings.FollowUpDays, 0, 90);
         settings.DuplicateWindowDays = Math.Clamp(settings.DuplicateWindowDays, 0, 365);

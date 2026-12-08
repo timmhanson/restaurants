@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import type { CardArea, CardElement, CardElementType, CardFont, CardImage, CardMergeField } from '../api/types'
+import { FONTS, FONT_FACES, drawItem, fillFields, printsOnPreprinted } from './CardItems'
 import { Alert, Field } from './ui'
+
+export { fillFields }
 
 /** The finished card is 6 x 4 inches; a CSS inch is 96 pixels. */
 const CARD_W = 6
@@ -18,51 +21,11 @@ const USUAL_AREAS: CardArea[] = [
 /** Printing can shift a little, so words closer than this to the edge may be trimmed. */
 const EDGE = 0.125
 
-const FONTS: Record<CardFont, { label: string; css: string }> = {
-  sans: { label: 'Plain (like Arial)', css: "'Arimo',Arial,Helvetica,sans-serif" },
-  geometric: { label: 'Round and wide (good for names and headings)', css: "'Montserrat','Helvetica Neue',Arial,sans-serif" },
-  narrow: { label: 'Narrow (good for small print)', css: "'Roboto Condensed','Arial Narrow',Arial,sans-serif" },
-  script: { label: 'Signature (a flowing hand)', css: "'Great Vibes','Snell Roundhand','Brush Script MT',cursive" },
-}
-
-/** The same typeface files the printed card carries, so the designer and the print match. */
-const FONT_FACES = (
-  [
-    ['Arimo', 'arimo-latin-400-normal', 400, 'normal'], ['Arimo', 'arimo-latin-700-normal', 700, 'normal'],
-    ['Arimo', 'arimo-latin-400-italic', 400, 'italic'], ['Arimo', 'arimo-latin-700-italic', 700, 'italic'],
-    ['Montserrat', 'montserrat-latin-500-normal', 400, 'normal'], ['Montserrat', 'montserrat-latin-700-normal', 700, 'normal'],
-    ['Montserrat', 'montserrat-latin-500-italic', 400, 'italic'],
-    ['Roboto Condensed', 'roboto-condensed-latin-400-normal', 400, 'normal'], ['Roboto Condensed', 'roboto-condensed-latin-700-normal', 700, 'normal'],
-    ['Great Vibes', 'great-vibes-latin-400-normal', 400, 'normal'],
-  ] as const
-).map(([family, file, weight, style]) => `@font-face{font-family:'${family}';font-style:${style};font-weight:${weight};src:url('/card-fonts/${file}.woff2') format('woff2')}`).join('')
-
 const TYPE_NAMES: Record<CardElementType, string> = { text: 'Words', fill: 'Fill-in line', line: 'Line', box: 'Box', image: 'Picture', qr: 'QR code' }
-const QR_CAPTION = 'Staff: scan to check'
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 const newId = () => Math.random().toString(36).slice(2, 10).padEnd(8, '0')
-
-/**
- * The words with their fields filled in, as the server does it: a line that held only fields and comes out empty is
- * dropped (so an address block leaves no gap for a web address that was never set).
- */
-export function fillFields(text: string | null | undefined, values: Record<string, string>): string {
-  if (!text) return ''
-  const lines: string[] = []
-  for (const line of text.replace(/\r/g, '').split('\n')) {
-    let hadField = false
-    const filled = line.replace(/\{([A-Za-z]+)\}/g, (whole, key: string) => {
-      if (!(key in values)) return whole
-      hadField = true
-      return values[key]
-    })
-    if (hadField && !filled.trim()) continue
-    lines.push(filled)
-  }
-  return lines.join('\n')
-}
 
 function blank(type: CardElementType, n: number): CardElement {
   const base: CardElement = {
@@ -93,9 +56,10 @@ function heightOf(el: CardElement, values: Record<string, string>): number {
  * sends to be printed (CardElements.Render): same positions, same typefaces.
  */
 export default function CardLayoutEditor({
-  side, elements, onChange, ink, background, images, mergeFields, sampleQr, canEdit, busy, onUploadPicture, onStartAgain, startAgainLabel, addressAreas,
+  side, elements, onChange, ink, background, images, mergeFields, sampleQr, canEdit, busy, onUploadPicture, onStartAgain, startAgainLabel, addressAreas, preprinted = false,
 }: {
-  side: 'back' | 'front'
+  /** "print" is the card a group prints itself in the restaurant. */
+  side: 'back' | 'front' | 'print'
   elements: CardElement[]
   onChange: (next: CardElement[]) => void
   /** What "the card's ink colour" is on this side. */
@@ -111,7 +75,14 @@ export default function CardLayoutEditor({
   startAgainLabel: string
   /** Where the address, postage and barcode are printed on the back. */
   addressAreas?: CardArea[]
+  /**
+   * For the card a group prints itself on pre-printed stock: the wording is on the card already, so only what is
+   * filled in for each card is printed. The rest is drawn faintly, to line things up with.
+   */
+  preprinted?: boolean
 }) {
+  const guide = side === 'print' && preprinted
+  const perCard = new Set(mergeFields.filter((f) => f.perCard).map((f) => f.key))
   const areas = side === 'back' ? (addressAreas?.length ? addressAreas : USUAL_AREAS) : []
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [scale, setScale] = useState(1.4)
@@ -241,49 +212,8 @@ export default function CardLayoutEditor({
     } else if (e.key === 'Escape') setSelectedId(null)
   }
 
-  const colour = (el: CardElement) => (el.color === 'ink' ? ink : el.color)
   const pictureOf = (kind?: string | null) => images.find((i) => i.kind === kind)
-
-  const draw = (el: CardElement): ReactNode => {
-    const type: CSSProperties = { fontFamily: FONTS[el.font]?.css ?? FONTS.sans.css, fontSize: `${el.size}pt`, lineHeight: el.lineHeight, color: colour(el) }
-    if (el.type === 'text') {
-      const words = fillFields(el.text, values)
-      if (!words || (words === QR_CAPTION && !hasQr))
-        return <div style={{ ...type, fontStyle: 'italic', opacity: 0.55, minHeight: '0.14in' }}>{el.text?.trim() ? `${el.text} (nothing to print on the sample card)` : 'Empty: type some words'}</div>
-      return <div style={{ ...type, whiteSpace: 'pre-wrap', overflowWrap: 'break-word', textAlign: el.align, fontWeight: el.bold ? 700 : 400, fontStyle: el.italic ? 'italic' : 'normal' }}>{words}</div>
-    }
-    if (el.type === 'fill') {
-      const rule = `${el.thickness}pt solid ${colour(el)}`
-      // What is filled in can have a typeface and size of its own: a signature in the signature hand, say.
-      const script = el.valueFont === 'script' || (!el.valueFont && el.font === 'script')
-      const valueType: CSSProperties = {
-        ...(el.valueFont && FONTS[el.valueFont] ? { fontFamily: FONTS[el.valueFont].css } : {}),
-        fontSize: el.valueSize ? `${el.valueSize}pt` : '1.1em',
-        fontWeight: el.italic || script ? 400 : 700,
-        fontStyle: el.italic && !script ? 'italic' : 'normal',
-        ...(script ? { overflow: 'visible', lineHeight: 1, marginBottom: '-0.03in' } : {}),
-      }
-      return (
-        <div style={{ ...type, display: 'flex', alignItems: 'flex-end', ...(el.lineUnderLabel ? { paddingBottom: '0.01in', borderBottom: rule } : {}) }}>
-          <span style={{ flex: 'none', paddingRight: '0.05in', fontWeight: el.bold ? 700 : 400 }}>{fillFields(el.text, values)}</span>
-          <span style={{ flex: 1, minWidth: 0, padding: '0 0.04in', whiteSpace: 'nowrap', overflow: 'hidden', color: '#1d1d1f', borderBottom: el.lineUnderLabel ? undefined : rule, ...valueType }}>
-            {fillFields(el.value, values)}&nbsp;
-          </span>
-        </div>
-      )
-    }
-    // A thin line gets a taller invisible strip around it, so it is easy to pick up.
-    if (el.type === 'line') return <div style={{ padding: '0.04in 0', margin: '-0.04in 0' }}><div style={{ borderTop: `${el.thickness}pt solid ${colour(el)}` }} /></div>
-    if (el.type === 'box') return <div style={{ height: `${Math.max(el.h, 0.05)}in`, border: `${el.thickness}pt solid ${colour(el)}`, boxSizing: 'border-box' }} />
-    if (el.type === 'image') {
-      const picture = pictureOf(el.image)
-      const size: CSSProperties = { width: '100%', height: `${Math.max(el.h, 0.05)}in`, display: 'block' }
-      return picture
-        ? <img src={picture.url} alt="" draggable={false} style={{ ...size, objectFit: 'contain', objectPosition: `${el.align} center` }} />
-        : <div style={{ ...size, boxSizing: 'border-box', border: '1px dashed #8a93a3', background: 'rgba(120,130,150,.08)', color: '#5b6474', font: '7pt/1.1 Arial, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>Picture: upload one below</div>
-    }
-    return <img src={sampleQr} alt="" draggable={false} style={{ width: '100%', height: `${el.w}in`, display: 'block' }} />
-  }
+  const draw = (el: CardElement) => drawItem(el, { values, ink, picture: (kind) => pictureOf(kind)?.url, qr: sampleQr, hasQr, mode: guide ? 'guide' : 'all', perCard, designing: true })
 
   // What to tell the person about the selected item's place on the card.
   const warnings: string[] = []
@@ -316,7 +246,7 @@ export default function CardLayoutEditor({
           <button type="button" className="btn btn-sm" onClick={() => add('image')}>Add a picture</button>
           <button type="button" className="btn btn-sm" onClick={() => add('line')}>Add a line</button>
           <button type="button" className="btn btn-sm" onClick={() => add('box')}>Add a box</button>
-          {side === 'back' && !hasQr && <button type="button" className="btn btn-sm" onClick={() => add('qr')}>Add the QR code</button>}
+          {side !== 'front' && !hasQr && <button type="button" className="btn btn-sm" onClick={() => add('qr')}>Add the QR code</button>}
           <button type="button" className="btn btn-sm" onClick={undo} disabled={!canUndo}>Undo</button>
           <button type="button" className="btn btn-sm" onClick={() => { snapshot(); setSelectedId(null); onStartAgain() }}>{startAgainLabel}</button>
         </div>
@@ -327,7 +257,7 @@ export default function CardLayoutEditor({
           ref={canvas}
           tabIndex={0}
           role="application"
-          aria-label={`The ${side} of the card. Click an item to select it, drag it to move it, or use the arrow keys.`}
+          aria-label={`${side === 'print' ? 'The card you print yourself' : `The ${side} of the card`}. Click an item to select it, drag it to move it, or use the arrow keys.`}
           onKeyDown={onKey}
           onPointerDown={() => setSelectedId(null)}
           style={{ position: 'relative', width: CARD_W * PX_PER_IN * scale, height: CARD_H * PX_PER_IN * scale, overflow: 'hidden', border: '1px solid var(--border)', borderRadius: 4, background, outlineOffset: 2, userSelect: 'none' }}
@@ -366,6 +296,7 @@ export default function CardLayoutEditor({
           ? 'Click anything on the card to select it. Drag it to move it; drag the small square to resize it. The arrow keys move it a hundredth of an inch (with Shift, a tenth), and Delete removes it.'
           : 'This is how the card is laid out.'}
         {side === 'back' && ' The shaded areas are printed over when the card is mailed.'}
+        {guide && ' Anything faint is on your pre-printed card already and is not printed; what is filled in for each card is shown in full.'}
       </p>
 
       {selected && canEdit && (
@@ -380,6 +311,20 @@ export default function CardLayoutEditor({
             </div>
           </div>
           {warnings.map((w) => <Alert key={w} kind="warn">{w}</Alert>)}
+          {guide && selected.type !== 'qr' && (
+            <div style={{ marginBottom: 8 }}>
+              <p className="muted small" style={{ margin: '0 0 4px' }}>
+                {selected.always
+                  ? 'This is printed on every card.'
+                  : printsOnPreprinted(selected, perCard)
+                    ? 'Only what is filled in for each card is printed here. The other words and the line are on your card already.'
+                    : 'This is on your pre-printed card already, so it is not printed. It is here to line the other items up with.'}
+              </p>
+              <label className="check">
+                <input type="checkbox" checked={Boolean(selected.always)} onChange={(e) => edit({ always: e.target.checked })} /> Print all of this, it is not on my cards
+              </label>
+            </div>
+          )}
 
           {selected.type === 'text' && (
             <div className="grid grid-2">
@@ -479,7 +424,7 @@ export default function CardLayoutEditor({
               <Field label="Colour">
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   <select value={selected.color === 'ink' ? 'ink' : 'own'} aria-label="Which colour" onChange={(e) => edit({ color: e.target.value === 'ink' ? 'ink' : ink })}>
-                    <option value="ink">{side === 'back' ? 'The card’s ink colour' : 'The card’s colour for words'}</option>
+                    <option value="ink">{side === 'front' ? 'The card’s colour for words' : 'The card’s ink colour'}</option>
                     <option value="own">Its own colour</option>
                   </select>
                   {selected.color !== 'ink' && <input type="color" style={{ width: 48, height: 34, padding: 2, flex: 'none' }} value={selected.color} onChange={(e) => edit({ color: e.target.value })} aria-label="This item’s own colour" />}

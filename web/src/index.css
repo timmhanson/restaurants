@@ -464,6 +464,8 @@ details.audit-details summary { cursor: pointer; color: var(--accent); font-size
   .print-card { break-after: page; page-break-after: always; break-inside: avoid; }
   .print-card.outlined { outline: none; box-shadow: none; }
   .print-card.preprinted.outlined { background: transparent; }
+  /* On pre-printed stock, what is on the card already is shown on the screen only. */
+  .print-guide { visibility: hidden !important; }
 }
 
 /* Addresses offered under the street box as it is typed. */

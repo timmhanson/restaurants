@@ -48,6 +48,7 @@ export default function PricesPage() {
                   <ul className="mk-ticks">
                     <li>{p.printCents > 0 ? 'Charged once per card, the first time it prints' : 'No charge for printing'}</li>
                     <li>The same design, signature and QR code</li>
+                    <li>Blank cards, or cards already printed with your design</li>
                     <li>Reprint a card as often as you need</li>
                     <li>Follow-up reminders and records all the same</li>
                   </ul>

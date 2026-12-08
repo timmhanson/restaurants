@@ -37,7 +37,7 @@ const LOOKS = [
 /** The questions people ask first. Two of the answers depend on what a new account starts with, so they are built from what the site says. */
 const faq = (freeCards: number, freePresses: number): [string, string][] => [
   ['What does the guest receive?', 'A 6 × 4 postcard in your design: your message, the reward you chose, the date it is good until, the name of the person who signs it and a QR code of its own for your team to scan when it is redeemed.'],
-  ['Do I have to have cards mailed for me?', 'No. You can print cards on your own printer and stamp them yourself whenever you like, and have others mailed for you. Each restaurant can choose its usual way.'],
+  ['Do I have to have cards mailed for me?', 'No. You can print cards on your own printer and stamp them yourself whenever you like, and have others mailed for you. Each restaurant can choose its usual way. If you already have cards printed with your design, only each guest’s details are printed onto them, placed to fit your card.'],
   ['Can I try it before I pay anything?', `Yes. Creating an account costs nothing${freeCards > 0 ? `, your first ${freeCards === 1 ? 'mailed card is' : `${freeCards} mailed cards are`} free` : ''}${freePresses > 0 ? `, and so are your first ${freePresses} presses of the assistant` : ''}. There is also a test mode that takes you through every step and shows both sides of the card without anything being printed or posted.`],
   ['Who at my restaurants can use it?', 'You decide. Owners see their own restaurants, managers get only the permissions you give them, and the shared team login can enter a card and nothing else. Anything that spends money needs its own permission.'],
   ['Is the assistant required?', 'No. It is off until you switch it on, each press of Process is priced on the button, and there is a monthly limit. You can always fill the card in yourself.'],
@@ -200,7 +200,7 @@ export default function HomePage() {
               <div className="mk-price">
                 <h3>Print it yourself</h3>
                 <div className="amt">{printed}<small>a card</small></div>
-                <p className="say">Print on your own card stock and add a stamp by hand.</p>
+                <p className="say">Print on your own cards, blank or already printed with your design, and add a stamp by hand.</p>
                 <ul className="mk-ticks"><li>Charged once per card</li><li>The same design and QR code</li><li>Reminders and records all the same</li></ul>
                 <Link to="/prices" className="mk-btn mk-btn-line">See all prices</Link>
               </div>
