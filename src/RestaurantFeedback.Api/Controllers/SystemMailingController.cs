@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -118,6 +119,123 @@ public class SystemMailingController(AppDbContext db, AuditService audit, Curren
         if (before?.Source == "Saved in the site")
             await audit.LogAsync(me, "MailKeyRemoved", details: new { Service = house.Name, KeyEnding = before.Ending, TestKey = !live });
         return await Dto(ct);
+    }
+
+    // ---- Mailing history -----------------------------------------------------------------------------------
+
+    private const int ExportLimit = 20_000;
+
+    /// <summary>
+    /// Every time a card was sent to a mail house, newest first: which investment group and restaurant, when it was
+    /// submitted, the guest, where it stands now and which company has it. Cards a restaurant printed itself are not
+    /// mailing by the site and are left out. A card whose comment was later removed still shows: it was mailed.
+    /// </summary>
+    [HttpGet("history")]
+    public async Task<MailHistoryPage> History([FromQuery] MailHistoryQuery q, CancellationToken ct)
+    {
+        var rows = Filter(q);
+        var size = Math.Clamp(q.PageSize, 1, 200);
+        var page = Math.Max(q.Page, 1);
+        var counts = await rows.GroupBy(s => new { s.MailService, s.Outcome, s.MailStatus }).Select(g => new { g.Key.MailService, g.Key.Outcome, g.Key.MailStatus, Count = g.Count() }).ToListAsync(ct);
+        var items = await Rows(rows.OrderByDescending(s => s.At).ThenByDescending(s => s.Id).Skip((page - 1) * size).Take(size), ct);
+        return new MailHistoryPage(counts.Sum(c => c.Count), page, size, items,
+            counts.GroupBy(c => MailServices.Name(c.MailService)).Select(g => new SourceCount(g.Key, g.Sum(c => c.Count))).OrderByDescending(c => c.Count).ThenBy(c => c.Name).ToList(),
+            counts.GroupBy(c => StatusOf(c.Outcome, c.MailStatus)).Select(g => new SourceCount(g.Key, g.Sum(c => c.Count))).OrderByDescending(c => c.Count).ThenBy(c => c.Name).ToList());
+    }
+
+    [HttpGet("history/export")]
+    public async Task<IActionResult> ExportHistory([FromQuery] MailHistoryQuery q, CancellationToken ct)
+    {
+        var items = await Rows(Filter(q).OrderByDescending(s => s.At).ThenByDescending(s => s.Id).Take(ExportLimit), ct);
+        var sb = new StringBuilder();
+        sb.AppendLine("Submitted (UTC),Investment Group,Restaurant,Guest,Mailing Platform,Status,Test Order,Sent Again,In The Mail (UTC),Status Checked (UTC),Sent By,Reference,Mailed To,Billed,Problem");
+        foreach (var r in items)
+            sb.AppendLine(string.Join(',', r.At.ToString("yyyy-MM-dd HH:mm:ss"), Csv(r.Group), Csv(r.Restaurant), Csv(r.Guest), r.Platform, StatusWords(r.Status), r.Test ? "Yes" : "", r.Resend ? "Yes" : "",
+                r.InMailAt?.ToString("yyyy-MM-dd HH:mm:ss") ?? "", r.StatusCheckedAt?.ToString("yyyy-MM-dd HH:mm:ss") ?? "", Csv(r.SentBy), Csv(r.Reference), Csv(r.Address),
+                (r.BilledCents / 100m).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), Csv(r.Error)));
+        // What was looked for and how much came out, never the guests themselves.
+        await audit.LogAsync(await users.GetAsync(), "MailingHistoryExported", details: new { q.From, q.To, q.GroupId, q.RestaurantId, q.Service, q.Status, q.Kind, searched = !string.IsNullOrWhiteSpace(q.Search), rows = items.Count },
+            restaurantId: q.RestaurantId);
+        return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray(), "text/csv", $"mailing-history-{DateTime.UtcNow:yyyyMMdd-HHmm}.csv");
+    }
+
+    /// <summary>Asks the mail houses where the cards they have not finished with are, now, instead of waiting for the half-hourly round.</summary>
+    [HttpPost("history/refresh")]
+    public async Task<object> RefreshHistory([FromServices] MailStatusRefresher refresher, CancellationToken ct)
+    {
+        var me = await users.GetAsync();
+        var changed = await refresher.RefreshAsync(null, 500, ct);
+        await audit.LogAsync(me, "MailingStatusesChecked", details: new { changed });
+        return new { changed };
+    }
+
+    private IQueryable<CardSend> Filter(MailHistoryQuery q)
+    {
+        // Removed comments are still part of what was mailed, so the usual "not removed" rule is set aside here.
+        var rows = db.CardSends.AsNoTracking().IgnoreQueryFilters().Where(s => s.Method == SendMethods.Mail);
+        if (q.From is { } from) { var start = from.ToDateTime(TimeOnly.MinValue); rows = rows.Where(s => s.At >= start); }
+        if (q.To is { } to) { var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue); rows = rows.Where(s => s.At < end); }
+        if (q.GroupId is { } gid) rows = rows.Where(s => s.Comment.Restaurant.GroupId == gid);
+        if (q.RestaurantId is { } rid) rows = rows.Where(s => s.Comment.RestaurantId == rid);
+        if (MailServices.IsKnown(q.Service))
+            // Attempts from before there was a choice name no company: they were PostGrid's.
+            rows = q.Service == MailServices.PostGrid ? rows.Where(s => s.MailService == null || s.MailService == MailServices.PostGrid) : rows.Where(s => s.MailService == q.Service);
+        if (q.Kind is "real") rows = rows.Where(s => !s.Test);
+        else if (q.Kind is "test") rows = rows.Where(s => s.Test);
+        rows = q.Status switch
+        {
+            null or "" => rows,
+            Refused => rows.Where(s => s.Outcome == SendOutcomes.Refused),
+            MailStatuses.Cancelled => rows.Where(s => s.Outcome == SendOutcomes.Cancelled || (s.Outcome == SendOutcomes.Sent && s.MailStatus == MailStatuses.Cancelled)),
+            MailStatuses.Ready => rows.Where(s => s.Outcome == SendOutcomes.Sent && (s.MailStatus == null || s.MailStatus == MailStatuses.Ready)),
+            var status => rows.Where(s => s.Outcome == SendOutcomes.Sent && s.MailStatus == status)
+        };
+        if (!string.IsNullOrWhiteSpace(q.Search))
+        {
+            var like = "%" + q.Search.Trim().Replace("%", "").Replace("_", "") + "%";
+            rows = rows.Where(s => EF.Functions.Like(s.Comment.GuestFirstName + " " + s.Comment.GuestLastName, like));
+        }
+        return rows;
+    }
+
+    private const string Refused = "refused";
+
+    /// <summary>Where an attempt stands: refused or called off by what came of it, otherwise the mail house's latest status.</summary>
+    private static string StatusOf(string outcome, string? mailStatus) =>
+        outcome == SendOutcomes.Refused ? Refused : outcome == SendOutcomes.Cancelled ? MailStatuses.Cancelled : string.IsNullOrEmpty(mailStatus) ? MailStatuses.Ready : mailStatus;
+
+    private static string StatusWords(string status) => status switch
+    {
+        MailStatuses.Ready => "Waiting to print", "printing" => "Printing", "processed_for_delivery" => "Handed to USPS", "completed" => "Mailed",
+        MailStatuses.Cancelled => "Cancelled", MailStatuses.Problem => "Held up", Refused => "Refused", _ => status
+    };
+
+    private static async Task<List<MailHistoryRow>> Rows(IQueryable<CardSend> rows, CancellationToken ct)
+    {
+        var found = await rows.Select(s => new
+        {
+            s.Id, s.CommentId, s.Number, s.At, s.Comment.Restaurant.GroupId, Group = s.Comment.Restaurant.Group.Name, s.Comment.RestaurantId, Restaurant = s.Comment.Restaurant.Name,
+            s.Comment.GuestFirstName, s.Comment.GuestLastName, s.Comment.IsDeleted, s.ByName, s.MailService, s.Outcome, s.MailStatus, s.Test, s.Resend, s.InMailAt, s.StatusCheckedAt, s.MailId,
+            s.StreetAddress, s.City, s.State, s.Zip, s.Error, s.CostCents, s.FeeCents
+        }).ToListAsync(ct);
+        static DateTime Utc(DateTime d) => DateTime.SpecifyKind(d, DateTimeKind.Utc);
+        return found.Select(s =>
+        {
+            var house = MailServices.For(s.MailService);
+            var cityLine = string.Join(" ", new[] { string.IsNullOrWhiteSpace(s.City) ? null : s.City + ",", s.State, s.Zip }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            var address = string.Join(", ", new[] { s.StreetAddress, cityLine }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            return new MailHistoryRow(s.Id, s.CommentId, s.Number, Utc(s.At), s.GroupId, s.Group, s.RestaurantId, s.Restaurant, $"{s.GuestFirstName} {s.GuestLastName}".Trim(), s.IsDeleted,
+                s.ByName, house.Key, house.Name, StatusOf(s.Outcome, s.MailStatus), s.Test, s.Resend, s.InMailAt is { } m ? Utc(m) : null, s.StatusCheckedAt is { } c ? Utc(c) : null, s.MailId,
+                address.Length > 0 ? address : null, s.Error, s.CostCents + s.FeeCents);
+        }).ToList();
+    }
+
+    /// <summary>Quotes a CSV field and stops spreadsheet apps treating what a person typed as a formula.</summary>
+    private static string Csv(string? s)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        if ("=+-@".Contains(s[0])) s = "'" + s;
+        return s.Contains(',') || s.Contains('"') || s.Contains('\n') ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
     }
 
     private async Task<MailingSetupDto> Dto(CancellationToken ct)

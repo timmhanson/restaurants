@@ -39,10 +39,15 @@ public class BillingSettings
     /// </summary>
     public bool RequirePaymentMethod { get; set; } = true;
     /// <summary>
-    /// A group is also charged the site's fee per card (not the mail house's cost) for each card it prints itself
-    /// for a stamp by hand. Charged once per card, at its first print. On unless the System Administrator switches it off.
+    /// A group is also charged for each card it prints itself for a stamp by hand (see <see cref="HandPrintCents"/>).
+    /// Charged once per card, at its first print. On unless the System Administrator switches it off.
     /// </summary>
     public bool ChargeHandPrintFee { get; set; } = true;
+    /// <summary>
+    /// What a card a group prints itself costs, in cents: one price for every group, apart from the fee on mailed
+    /// cards. Settings saved before this existed have no number and take this one.
+    /// </summary>
+    public int HandPrintCents { get; set; } = 3;
     /// <summary>
     /// Real or test mailing for the whole site: "live" or "test" for every investment group, or "each" (each group
     /// decides, and a group may leave it to each restaurant).
@@ -64,6 +69,7 @@ public class BillingSettings
     {
         CostCents = Math.Clamp(CostCents, 1, 1000);
         FeeCents = Math.Clamp(FeeCents, 0, 500);
+        HandPrintCents = Math.Clamp(HandPrintCents, 0, 500);
         MonthlyLimitCents = Math.Clamp(MonthlyLimitCents, 0, 10_000_000);
         BillDay = Math.Clamp(BillDay, 1, 28);
         DueDays = Math.Clamp(DueDays, 0, 90);
@@ -90,7 +96,7 @@ public record GroupTerms(int CostCents, int FeeCents, int LimitCents, bool HasPa
     public int PriceCents => CostCents + FeeCents;
     /// <summary>The System Administrator has switched mailing on for this group.</summary>
     public bool Enabled { get; init; }
-    /// <summary>What the group is billed for a card it prints itself for a stamp by hand: its fee per card, or 0 when that is not charged.</summary>
+    /// <summary>What the group is billed for a card it prints itself for a stamp by hand, or 0 when that is not charged.</summary>
     public int PrintFeeCents { get; init; }
     /// <summary>None of the restaurants that can have cards mailed does so for real: every order is a test.</summary>
     public bool AllTest { get; init; }
@@ -184,7 +190,7 @@ public class MailLedger(AppDbContext db, SiteMailing site)
             AllTest = !rules.Any(x => x.MailOn && x.MailLive),
             CreditCents = await SpendableCreditAsync(groupId, ct) + freeCards * (s.CostCents + (b?.FeeCents ?? s.FeeCents)),
             FreeCards = freeCards,
-            PrintFeeCents = s.ChargeHandPrintFee ? b?.FeeCents ?? s.FeeCents : 0
+            PrintFeeCents = s.ChargeHandPrintFee ? s.HandPrintCents : 0
         };
     }
 

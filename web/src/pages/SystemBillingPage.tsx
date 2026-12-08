@@ -560,17 +560,19 @@ function SettingsPanel({ settings, payReady, busy, onSave }: { settings: Billing
   const [s, setS] = useState(settings)
   const [cost, setCost] = useState(dollars(settings.costCents))
   const [fee, setFee] = useState(dollars(settings.feeCents))
+  const [hand, setHand] = useState(dollars(settings.handPrintCents))
   const [limit, setLimit] = useState(dollars(settings.monthlyLimitCents))
   useEffect(() => {
     setS(settings)
     setCost(dollars(settings.costCents))
     setFee(dollars(settings.feeCents))
+    setHand(dollars(settings.handPrintCents))
     setLimit(dollars(settings.monthlyLimitCents))
   }, [settings])
   const set = <K extends keyof BillingSettings>(k: K, v: BillingSettings[K]) => setS((x) => ({ ...x, [k]: v }))
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    onSave({ ...s, costCents: toCents(cost), feeCents: toCents(fee), monthlyLimitCents: toCents(limit), siteUrl: s.siteUrl || window.location.origin })
+    onSave({ ...s, costCents: toCents(cost), feeCents: toCents(fee), handPrintCents: toCents(hand), monthlyLimitCents: toCents(limit), siteUrl: s.siteUrl || window.location.origin })
   }
   const price = (toCents(cost) || 0) + (toCents(fee) || 0)
   return (
@@ -584,6 +586,9 @@ function SettingsPanel({ settings, payReady, busy, onSave }: { settings: Billing
           </Field>
           <Field label="Your fee per card ($)" hint={`Added on top, unless a group has its own. Groups pay ${money(price)} a card.`}>
             <input type="number" min="0" max="5" step="0.01" value={fee} onChange={(e) => setFee(e.target.value)} required />
+          </Field>
+          <Field label="A card a group prints itself ($)" hint="For a card printed in the restaurant for a stamp by hand: once per card, at its first print, the same for every group. Charged only while the box below is ticked.">
+            <input type="number" min="0" max="5" step="0.01" value={hand} onChange={(e) => setHand(e.target.value)} required disabled={!s.chargeHandPrintFee} />
           </Field>
           <Field label="Monthly limit per group ($)" hint="The most one group can be billed in a month, unless it has its own. It caps what you are owed. $0 switches mailing off.">
             <input type="number" min="0" max="100000" step="1" value={limit} onChange={(e) => setLimit(e.target.value)} required />
@@ -624,8 +629,8 @@ function SettingsPanel({ settings, payReady, busy, onSave }: { settings: Billing
         <label className="check">
           <input type="checkbox" checked={s.chargeHandPrintFee} onChange={(e) => set('chargeHandPrintFee', e.target.checked)} />
           <span>
-            Charge your fee for cards a group prints itself for a stamp by hand{' '}
-            <span className="muted">(your fee per card only, once per card at its first print; it goes on the group’s monthly bill)</span>
+            Charge for cards a group prints itself for a stamp by hand{' '}
+            <span className="muted">({money(toCents(hand) || 0)} a card, set under Prices above; once per card at its first print, on the group’s monthly bill)</span>
           </span>
         </label>
         <label className="check">

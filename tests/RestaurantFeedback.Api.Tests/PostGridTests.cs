@@ -1052,7 +1052,7 @@ public class PostGridTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Cards_a_restaurant_prints_itself_for_a_stamp_by_hand_are_charged_the_sites_fee_once()
+    public async Task Cards_a_restaurant_prints_itself_for_a_stamp_by_hand_are_charged_their_own_price_once()
     {
         var (owner, _, site, rid, groupId) = await SetUpAsync();
         await SaveSettings(site, s => { s.CostCents = 90; s.FeeCents = 10; s.ChargeHandPrintFee = true; s.EmailBills = false; s.PrintBills = false; });
@@ -1066,26 +1066,35 @@ public class PostGridTests(ApiFactory factory)
             (await (await owner.PostAsJsonAsync("/api/comments/printed", new PrintedRequest(ids, true, postage))).Content.ReadFromJsonAsync<List<CommentSummary>>())!;
         try
         {
-            // The print screens are told the fee before anything is printed: the site's fee per card, not the mail house's cost.
-            Assert.Equal(10, (await Config()).PrintFeeCents);
-            Assert.Equal(10, (await owner.GetFromJsonAsync<GroupBillingDto>("/api/billing"))!.PrintFeeCents);
+            // The print screens are told the price before anything is printed: 3 cents unless the System Administrator
+            // changes it, whatever the fee on mailed cards and the mail house's cost are.
+            Assert.Equal(3, (await Billing(site)).Settings.HandPrintCents);
+            Assert.Equal(3, (await Config()).PrintFeeCents);
+            Assert.Equal(3, (await owner.GetFromJsonAsync<GroupBillingDto>("/api/billing"))!.PrintFeeCents);
+            Assert.Equal(3, (await factory.CreateClient().GetFromJsonAsync<PublicSiteDto>("/api/public/site"))!.Prices.PrintCents);
 
             // Two cards printed for a stamp by hand: each is charged the fee, once.
             var a = await New("Hand A");
             var b = await New("Hand B");
             Assert.Null(a.PrintFeeCents);
-            Assert.All(await Print("stamp", a.Id, b.Id), c => Assert.Equal(10, c.PrintFeeCents));
+            Assert.All(await Print("stamp", a.Id, b.Id), c => Assert.Equal(3, c.PrintFeeCents));
             // Printing them again (a jam, a smudge) charges nothing more.
-            Assert.All(await Print("stamp", a.Id, b.Id), c => Assert.Equal((10, 2), (c.PrintFeeCents, c.PrintCount)));
-            Assert.Equal(20, await Db(db => Task.FromResult(db.Comments.Where(c => mine.Contains(c.Id)).Sum(c => c.PrintFeeCents ?? 0))));
+            Assert.All(await Print("stamp", a.Id, b.Id), c => Assert.Equal((3, 2), (c.PrintFeeCents, c.PrintCount)));
+            Assert.Equal(6, await Db(db => Task.FromResult(db.Comments.Where(c => mine.Contains(c.Id)).Sum(c => c.PrintFeeCents ?? 0))));
             var audited = await Db(db => Task.FromResult(db.AuditLogs.Where(x => x.Action == "CardPrintFeeCharged" && x.RestaurantId == rid).OrderByDescending(x => x.Id).First()));
-            Assert.Contains("\"totalCents\":20", audited.Details);
+            Assert.Contains("\"totalCents\":6", audited.Details);
 
-            // A group with its own fee pays that; with the charge switched off, nothing is charged.
+            // A group's own fee is for cards mailed for it: a card it prints itself costs the same for every group.
             Assert.Equal(HttpStatusCode.OK, (await site.PutAsJsonAsync($"/api/system/billing/groups/{groupId}", new GroupBillingTermsRequest(25, 1_000_000))).StatusCode);
-            Assert.Equal(25, (await Config()).PrintFeeCents);
+            Assert.Equal(3, (await Config()).PrintFeeCents);
+            // The System Administrator changes the price: cards printed from then on cost that, the earlier ones what they did.
+            await SaveSettings(site, s => s.HandPrintCents = 7);
+            Assert.Equal(7, (await Config()).PrintFeeCents);
             var c3 = await New("Hand C");
-            Assert.Equal(25, (await Print("stamp", c3.Id)).Single().PrintFeeCents);
+            Assert.Equal(7, (await Print("stamp", c3.Id)).Single().PrintFeeCents);
+            Assert.Equal(3, (await Print("stamp", a.Id)).Single().PrintFeeCents);
+            Assert.True(await Db(db => Task.FromResult(db.AuditLogs.Where(x => x.Action == "BillingSettingsChanged").ToList().Any(x => (x.Details ?? "").Replace(" ", "").Contains("\"handPrintCents\":7")))));
+            // With the charge switched off, nothing is charged.
             await SaveSettings(site, s => s.ChargeHandPrintFee = false);
             Assert.Equal(0, (await Config()).PrintFeeCents);
             var d = await New("Hand D");
@@ -1101,12 +1110,12 @@ public class PostGridTests(ApiFactory factory)
                 return await db.SaveChangesAsync();
             });
             var statement = (await site.GetFromJsonAsync<SiteMailStatement>($"/api/system/billing/statement?month={month}&groupId={groupId}"))!;
-            Assert.Equal((3, 3, 0, 45), (statement.Rows.Single().Cards, statement.Rows.Single().PrintedCards, statement.CostCents, statement.FeeCents));
+            Assert.Equal((3, 3, 0, 13), (statement.Rows.Single().Cards, statement.Rows.Single().PrintedCards, statement.CostCents, statement.FeeCents));
             Assert.Equal(HttpStatusCode.OK, (await site.PostAsJsonAsync("/api/system/billing/issue", new IssueBillsRequest(month))).StatusCode);
             var bill = (await Billing(site)).Invoices.Single(i => i.GroupId == groupId && i.Month == month);
-            Assert.Equal((3, 0, 45, 45), (bill.Cards, bill.CostCents, bill.FeeCents, bill.TotalCents));
+            Assert.Equal((3, 0, 13, 13), (bill.Cards, bill.CostCents, bill.FeeCents, bill.TotalCents));
             Assert.All(bill.Lines, l => Assert.True(l.Printed));
-            Assert.Equal(45, bill.Lines.Sum(l => l.Cents));
+            Assert.Equal(13, bill.Lines.Sum(l => l.Cents));
         }
         finally
         {
@@ -1116,7 +1125,7 @@ public class PostGridTests(ApiFactory factory)
                 db.Comments.RemoveRange(db.Comments.Where(c => mine.Contains(c.Id)));
                 return await db.SaveChangesAsync();
             });
-            await SaveSettings(site, s => s.ChargeHandPrintFee = true);
+            await SaveSettings(site, s => { s.ChargeHandPrintFee = true; s.HandPrintCents = 3; });
             await site.PutAsJsonAsync($"/api/system/billing/groups/{groupId}", new GroupBillingTermsRequest(null, null));
         }
     }
@@ -1683,7 +1692,7 @@ public class PostGridTests(ApiFactory factory)
             await Issue();
             var each = await Bills();
             Assert.Equal(2, each.Count);
-            Assert.Equal(new[] { 20, 10 }.Order(), each.Select(b => b.TotalCents).Order());
+            Assert.Equal(new[] { 6, 3 }.Order(), each.Select(b => b.TotalCents).Order());
             Assert.Equal(new[] { firstName, "Split Second" }.Order(), each.Select(b => b.For!).Order());
             Assert.All(each, b => Assert.Matches(@"-\d\d$", b.Number[^3..]));
             Assert.Equal(2, each.Select(b => b.Number).Distinct().Count());
@@ -1697,7 +1706,7 @@ public class PostGridTests(ApiFactory factory)
                 new BillSplitRequest("sets", [new BillSetRequest(rid, "North"), new BillSetRequest(second, " north ")]))).StatusCode);
             await Issue();
             var set = Assert.Single(await Bills());
-            Assert.Equal((30, "North", 3), (set.TotalCents, set.For, set.Cards));
+            Assert.Equal((9, "North", 3), (set.TotalCents, set.For, set.Cards));
 
             // One set and the rest: the restaurants in no set share the other bill.
             await Forget();
@@ -1710,7 +1719,7 @@ public class PostGridTests(ApiFactory factory)
             Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/billing/split", new BillSplitRequest("one", null))).StatusCode);
             await Issue();
             var one = Assert.Single(await Bills());
-            Assert.Equal((30, null, $"{month.Replace("-", "")}-{groupId:000}"), (one.TotalCents, one.For, one.Number));
+            Assert.Equal((9, null, $"{month.Replace("-", "")}-{groupId:000}"), (one.TotalCents, one.For, one.Number));
             Assert.True(await Db(db => Task.FromResult(db.AuditLogs.ToList().Any(a => a.Action == "BillSplitChanged" && a.GroupId == groupId && (a.Details ?? "").Contains("North")))));
         }
         finally

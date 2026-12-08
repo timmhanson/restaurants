@@ -5,6 +5,7 @@ import { useAuth } from './auth/AuthContext'
 import Layout from './components/Layout'
 import AnalyticsPage from './pages/AnalyticsPage'
 import ActivityPage from './pages/ActivityPage'
+import MailingHistoryPage from './pages/MailingHistoryPage'
 import AllRestaurantsPage from './pages/AllRestaurantsPage'
 import AuditPage from './pages/AuditPage'
 import ChangePasswordPage from './pages/ChangePasswordPage'
@@ -121,6 +122,7 @@ export default function SignedInApp() {
         <Route path="/system" element={<Guard home={home} allow={overseeing}><SystemStatusPage /></Guard>} />
         <Route path="/reports" element={<Guard home={home} allow={overseeing}><ReportsPage /></Guard>} />
         <Route path="/activity" element={<Guard home={home} allow={overseeing}><ActivityPage /></Guard>} />
+        <Route path="/mailing-history" element={<Guard home={home} allow={overseeing}><MailingHistoryPage /></Guard>} />
         <Route path="*" element={<Navigate to={home} replace />} />
       </Route>
     </Routes>

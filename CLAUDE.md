@@ -17,7 +17,7 @@ See README.md for the architecture, roles and deployment.
 - **Reports for System Administrators must filter by investment group and/or restaurant.** When a feature adds
   data worth reporting on, add it to `GET /api/system/reports` and the Reports page.
 - **System Administrators oversee the site, not restaurants.** Their menu (Overview, Investment groups,
-  Restaurants, People, Requests, New Group Defaults, Reports, Billing, Activity log, Audit log, Marketing (Culver's Locations), Security, Connected Systems, System status) is entirely
+  Restaurants, People, Requests, New Group Defaults, Reports, Billing, Mailing History, Activity log, Audit log, Marketing (Culver's Locations), Security, Connected Systems, System status) is entirely
   their own. Accounts for outside services the whole site uses are entered on Connected Systems. Never
   show them restaurant-level screens unless they chose "Impersonate" (once called "View as admin"); the one exception is a
   scanned card (`/v/…`), which shows a System Administrator any card from any group, to look at only, with an audit row. Put new site-wide features in that area
@@ -50,10 +50,12 @@ See README.md for the architecture, roles and deployment.
 - **The mail house is the System Administrator's choice, and a card stays with the one that mailed it.** Send, check
   and cancel through `ICardMailer` with `SiteMailing.For(card.MailProvider, live)`, never the chosen service, for a
   card that already went. What differs between companies (sheet, address areas, narrow back) lives in `MailServices`;
-  a new one gets its name added to `MailStatuses.ForClients`. The PDF a company is sent (`CardPdf`) mirrors the HTML
+  a new one gets its name added to `MailStatuses.ForClients`
+  and to the Mailing History's list of platforms (`MailingHistoryPage`). The PDF a company is sent (`CardPdf`) mirrors the HTML
   (`PostGridCardDesign`, `CardElements.Render`): change both together. Keep PDFsharp on the MIT-licensed 6.2 line.
-- **Cards a group prints itself for a stamp by hand are charged the site's fee** (once per card, at its first
-  print; the System Administrator can switch this off). Anyone who can print can incur it, so it has no separate
+- **Cards a group prints itself for a stamp by hand have a price of their own** (`BillingSettings.HandPrintCents`,
+  3 cents unless the System Administrator changes it on Billing; the same for every group, once per card, at its
+  first print; the System Administrator can switch it off). Anyone who can print can incur it, so it has no separate
   permission; it still needs the amount shown and confirmed before printing, and an audit row. To the group it is
   "what a card you print yourself costs", never "the site's fee".
 - **Credit given to a group is a ledger, not a number.** A credit (`GroupCredit`) needs a reason and details, a

@@ -427,6 +427,15 @@ change is confirmed in a dialog that says what it means, and it is audited (`Mai
 - Lob and Click2Mail have statuses of their own, translated to the site's (`LobMailer.Read`,
   `Click2MailMailer.StatusOf`). **Held up** (`MailStatuses.Problem`) is a card the company has and cannot go on
   with (its artwork failed, or the order is on hold): it shows on the Overview until someone looks.
+- **Mailing History** (`/mailing-history`, `GET /api/system/mailing/history`, System Administrators only) lists
+  every attempt to send a card to a mail house, newest first, straight from the send history (`CardSend`): the
+  investment group, the restaurant, when it was submitted, the guest, where it stands now and which company has it,
+  with the address, who sent it, the company's reference and what the group was billed behind each row. It filters
+  by group, restaurant, company, status, real or test orders, dates and the guest's name, downloads as a CSV
+  (`MailingHistoryExported`, audited with the filters and the number of rows, never the guests), and **Check
+  statuses now** asks the companies at once rather than waiting for the half-hourly round
+  (`MailingStatusesChecked`). A card whose comment was later removed stays in it, marked. Cards a restaurant
+  printed itself are not mailing by the site and are left out.
 - Click2Mail has no idempotency key, so each job carries ours as its `appSignature` and is looked for before a
   new one is made; a job that was made but never ordered (no credit) is ordered, not made twice. It is paid from
   the account's prepaid credit or by invoice, chosen with the account: its other ways need a card number sent
@@ -514,8 +523,9 @@ changes never rewrite history. The System Administrator's **Billing** page (`Sys
 `/api/system/billing`) sets:
 
 - what a card costs the site and **the site's fee per card**, for every group and optionally **per group**;
-- **the fee for cards a group prints itself for a stamp by hand** (`BillingSettings.ChargeHandPrintFee`, on by
-  default): the group's fee per card, without the mail house's cost, charged once per card at its first print
+- **what a card a group prints itself for a stamp by hand costs** (`BillingSettings.HandPrintCents`, 3 cents
+  unless changed, the same for every group whatever its fee on mailed cards; `ChargeHandPrintFee`, on by default,
+  switches it off altogether), charged once per card at its first print
   (`GuestComment.PrintFeeCents`, audited as `CardPrintFeeCharged`). The print screens say what will be billed
   and ask before printing; reprints, cards printed before the charge existed and cards with bought postage are
   not charged. The fees go on the monthly bill as their own lines and count against the group's credit like

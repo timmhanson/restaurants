@@ -50,7 +50,7 @@ export default function HomePage() {
   const site = usePublicSite()
   const [look, setLook] = useState(0)
   const mailed = site ? dollars(site.prices.mailedCents) : '$0.99'
-  const printed = site ? dollars(site.prices.printCents) : '$0.08'
+  const printed = site ? dollars(site.prices.printCents) : '$0.03'
   const balanced = site?.prices.assistant.find((l) => l.name === 'Balanced')?.price ?? '1.8¢'
   const cheapest = site?.prices.assistant[0]?.price ?? '0.1¢'
   const freeCards = site?.freeMailedCards ?? 0

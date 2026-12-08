@@ -368,8 +368,8 @@ export interface BillingActionResult { ok: boolean; message: string; billing: Gr
 export interface BillingSettings {
   costCents: number; feeCents: number; monthlyLimitCents: number; billDay: number; dueDays: number; emailBills: boolean; printBills: boolean
   cardFeePercent: number; bankFeePercent: number; requirePaymentMethod: boolean
-  /** Groups are also charged the site's fee for each card they print themselves for a stamp by hand. */
-  chargeHandPrintFee: boolean
+  /** Groups are also charged for each card they print themselves for a stamp by hand, and what one costs (the same for every group). */
+  chargeHandPrintFee: boolean; handPrintCents: number
   /** Real or test mailing for the whole site: live or test for every group, or each (each group decides). */
   mailMode: 'live' | 'test' | 'each'; businessName: string; businessEmail?: string | null
   street?: string | null; city?: string | null; state?: string | null; zip?: string | null; payInstructions?: string | null; siteUrl?: string | null
@@ -934,6 +934,17 @@ export interface MailService {
 /** Mailing on Connected Systems: the company in use, every company's accounts, and what to look at after a change. */
 export interface MailingSetup {
   service: string; services: MailService[]; payWithChoices: string[]; customBacksToCheck: string[]; costCents: number; heldUp: number
+}
+
+/** One time a card was sent to a mail house. status adds "refused" (the mail house would not take it) to the mailing statuses. */
+export interface MailHistoryRow {
+  id: number; commentId: number; number: number; at: string; groupId: number; group: string; restaurantId: number; restaurant: string; guest: string; removed: boolean
+  sentBy?: string | null; service: string; platform: string; status: MailStatus | 'refused'; test: boolean; resend: boolean; inMailAt?: string | null; statusCheckedAt?: string | null
+  reference?: string | null; address?: string | null; error?: string | null; billedCents: number
+}
+export interface MailHistoryPage {
+  total: number; page: number; pageSize: number; items: MailHistoryRow[]
+  byPlatform: { name: string; count: number }[]; byStatus: { name: string; count: number }[]
 }
 
 /** PostGrid on Connected Systems: the address verification key (top level) and the Print & Mail key that mails every group's cards. */

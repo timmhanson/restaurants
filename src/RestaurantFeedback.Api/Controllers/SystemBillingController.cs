@@ -42,8 +42,8 @@ public class SystemBillingController(AppDbContext db, AuditService audit, Curren
         var after = site.Billing;
         await audit.LogAsync(me, "BillingSettingsChanged", details: new
         {
-            Before = new { before.CostCents, before.FeeCents, before.MonthlyLimitCents, before.BillDay, before.DueDays, before.EmailBills, before.PrintBills, before.CardFeePercent, before.BankFeePercent, before.RequirePaymentMethod, before.ChargeHandPrintFee, before.MailMode },
-            After = new { after.CostCents, after.FeeCents, after.MonthlyLimitCents, after.BillDay, after.DueDays, after.EmailBills, after.PrintBills, after.CardFeePercent, after.BankFeePercent, after.RequirePaymentMethod, after.ChargeHandPrintFee, after.MailMode }
+            Before = new { before.CostCents, before.FeeCents, before.MonthlyLimitCents, before.BillDay, before.DueDays, before.EmailBills, before.PrintBills, before.CardFeePercent, before.BankFeePercent, before.RequirePaymentMethod, before.ChargeHandPrintFee, before.HandPrintCents, before.MailMode },
+            After = new { after.CostCents, after.FeeCents, after.MonthlyLimitCents, after.BillDay, after.DueDays, after.EmailBills, after.PrintBills, after.CardFeePercent, after.BankFeePercent, after.RequirePaymentMethod, after.ChargeHandPrintFee, after.HandPrintCents, after.MailMode }
         });
         return await Dto(null, null, null, ct);
     }

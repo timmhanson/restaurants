@@ -468,6 +468,108 @@ public class MailHouseTests(ApiFactory factory)
         Assert.Contains(wide, e => MailingChecks.InTheWay(e, MailServices.For("click2mail").AddressAreas));
     }
 
+    [Fact]
+    public async Task The_System_Administrator_sees_every_card_sent_to_a_mail_house_and_nobody_else_does()
+    {
+        var (owner, site, rid, groupId) = await SetUpAsync();
+        try
+        {
+            // One card with PostGrid, then three with Lob: one that goes, one Lob refuses, one cancelled and then removed.
+            var post = await Create(owner, Card(rid, "Histpost"));
+            Assert.True((await Mail(owner, post.Id)).Outcomes.Single().Ok);
+            Assert.Equal(HttpStatusCode.OK, (await site.PutAsJsonAsync("/api/system/mailing/lob/key", new MailServiceKeyRequest(LobTestKey))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await site.PutAsJsonAsync("/api/system/mailing/service", new MailServiceChoiceRequest("lob"))).StatusCode);
+            var lob = await Create(owner, Card(rid, "Histlob"));
+            Assert.True((await Mail(owner, lob.Id)).Outcomes.Single().Ok);
+            var lobId = factory.Lob.Postcards.Last().Id;
+            var nowhere = await Create(owner, Card(rid, "Histnowhere", "1 Nowhere Pl"));
+            Assert.False((await Mail(owner, nowhere.Id)).Outcomes.Single().Ok);
+            var gone = await Create(owner, Card(rid, "Histgone"));
+            Assert.True((await Mail(owner, gone.Id)).Outcomes.Single().Ok);
+            Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"/api/comments/{gone.Id}/mail/cancel", null)).StatusCode);
+            Assert.True((await owner.DeleteAsync($"/api/comments/{gone.Id}")).IsSuccessStatusCode);
+
+            // Nobody inside a group may read it, download it or set the checking off.
+            Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync("/api/system/mailing/history")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync("/api/system/mailing/history/export")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsync("/api/system/mailing/history/refresh", null)).StatusCode);
+
+            var (group, restaurant) = await Db(async db => ((await db.Groups.FindAsync(groupId))!.Name, (await db.Restaurants.FindAsync(rid))!.Name));
+            Task<MailHistoryPage> History(string query) => site.GetFromJsonAsync<MailHistoryPage>("/api/system/mailing/history?search=Hist&" + query)!;
+
+            // Everything asked for is on each row: the group, the restaurant, when, the guest, where it stands and who has it.
+            var all = await History($"restaurantId={rid}");
+            Assert.Equal(4, all.Total);
+            Assert.All(all.Items, r => Assert.True(r.Group == group && r.GroupId == groupId && r.Restaurant == restaurant && r.RestaurantId == rid && r.Test && r.At > DateTime.UtcNow.AddMinutes(-10), r.ToString()));
+            MailHistoryRow Row(MailHistoryPage page, string last) => page.Items.Single(r => r.Guest == "House " + last);
+            Assert.True(Row(all, "Histpost") is { Platform: "PostGrid", Service: "postgrid", Status: MailStatuses.Ready, Removed: false, Address: "9 Mailer Rd, Joliet, IL 60431", BilledCents: 0 });
+            Assert.True(Row(all, "Histlob") is { Platform: "Lob", Service: "lob", Status: MailStatuses.Ready, Removed: false, Error: null } l && l.Reference == lobId);
+            Assert.True(Row(all, "Histnowhere") is { Platform: "Lob", Status: "refused", Reference: null } n && n.Error!.Contains("refused"));
+            // A removed comment was still mailed for: it stays in the history, marked.
+            Assert.True(Row(all, "Histgone") is { Platform: "Lob", Status: MailStatuses.Cancelled, Removed: true });
+            // Newest first.
+            Assert.Equal(all.Items.OrderByDescending(r => r.At).ThenByDescending(r => r.Id).Select(r => r.Id), all.Items.Select(r => r.Id));
+            Assert.Equal([("Lob", 3), ("PostGrid", 1)], all.ByPlatform.Select(c => (c.Name, c.Count)));
+            Assert.Equal(2, all.ByStatus.Single(c => c.Name == MailStatuses.Ready).Count);
+            Assert.Equal(1, all.ByStatus.Single(c => c.Name == "refused").Count);
+            Assert.Equal(1, all.ByStatus.Single(c => c.Name == MailStatuses.Cancelled).Count);
+
+            // Each filter narrows it.
+            Assert.Equal(["House Histpost"], (await History("service=postgrid")).Items.Select(r => r.Guest));
+            Assert.Equal(3, (await History($"service=lob&groupId={groupId}")).Total);
+            Assert.Equal(["House Histnowhere"], (await History("status=refused")).Items.Select(r => r.Guest));
+            Assert.Equal(["House Histgone"], (await History("status=cancelled")).Items.Select(r => r.Guest));
+            Assert.Equal(2, (await History("status=ready")).Total);
+            Assert.Equal(4, (await History("kind=test")).Total);
+            Assert.Equal(0, (await History("kind=real")).Total);
+            Assert.Equal(0, (await History($"groupId={groupId + 9999}")).Total);
+            var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1);
+            Assert.Equal(0, (await History($"from={tomorrow:yyyy-MM-dd}")).Total);
+            Assert.Equal(4, (await History($"from={tomorrow.AddDays(-2):yyyy-MM-dd}&to={tomorrow:yyyy-MM-dd}")).Total);
+            var paged = await History("pageSize=1&page=2");
+            Assert.True(paged is { Total: 4, Page: 2, PageSize: 1 } && paged.Items.Single().Id == all.Items[1].Id);
+            Assert.Equal(1, (await site.GetFromJsonAsync<MailHistoryPage>("/api/system/mailing/history?search=Histlob"))!.Total);
+
+            // Lob moves the card on. "Check statuses now" asks straight away and the history follows.
+            factory.Lob.Change(lobId, events: ["Mailed"]);
+            var checkedNow = await site.PostAsync("/api/system/mailing/history/refresh", null);
+            Assert.Equal(HttpStatusCode.OK, checkedNow.StatusCode);
+            Assert.True(JsonDocument.Parse(await checkedNow.Content.ReadAsStringAsync()).RootElement.GetProperty("changed").GetInt32() >= 1);
+            var moved = Row(await History("service=lob"), "Histlob");
+            // A test order is never noted as being in the mail.
+            Assert.True(moved is { Status: "processed_for_delivery", InMailAt: null } && moved.StatusCheckedAt is not null);
+
+            // The download has the same rows, and its audit row says what was looked for, not who the guests are.
+            var export = await site.GetAsync($"/api/system/mailing/history/export?search=Hist&restaurantId={rid}");
+            Assert.Equal(HttpStatusCode.OK, export.StatusCode);
+            Assert.Equal("text/csv", export.Content.Headers.ContentType!.MediaType);
+            var csv = await export.Content.ReadAsStringAsync();
+            Assert.Contains("Submitted (UTC),Investment Group,Restaurant,Guest,Mailing Platform,Status", csv);
+            Assert.Equal(5, csv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+            Assert.Contains("House Histlob", csv);
+            Assert.Contains("Lob,Handed to USPS,Yes", csv);
+            Assert.Contains("PostGrid,Waiting to print,Yes", csv);
+            Assert.Contains("Refused", csv);
+            var audit = await Db(db => db.AuditLogs.Where(a => a.Action == "MailingHistoryExported" || a.Action == "MailingStatusesChecked").OrderBy(a => a.Id).Select(a => a.Action + " " + a.Details).ToListAsync());
+            Assert.Contains(audit, a => a.StartsWith("MailingStatusesChecked"));
+            var exported = audit.Last(a => a.StartsWith("MailingHistoryExported"));
+            Assert.Contains("\"rows\":4", exported.Replace(" ", ""));
+            Assert.DoesNotContain("House", exported);
+            Assert.DoesNotContain("Histlob", exported);
+            Assert.DoesNotContain("Mailer Rd", exported);
+        }
+        finally
+        {
+            // These cards are not left on their way with a mail house for the other tests to count.
+            await Db(async db =>
+            {
+                foreach (var c in await db.Comments.IgnoreQueryFilters().Where(c => c.GuestLastName.StartsWith("Hist") && c.MailId != null).ToListAsync()) c.MailStatus = MailStatuses.Cancelled;
+                return await db.SaveChangesAsync();
+            });
+            await BackToPostGridAsync();
+        }
+    }
+
     /// <summary>Both sides of a sample card drawn for a mail house, with no pictures uploaded.</summary>
     private static byte[] Pdf(string service, string backStyle = CardBacks.Classic)
     {

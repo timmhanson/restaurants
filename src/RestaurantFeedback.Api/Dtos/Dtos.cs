@@ -1003,6 +1003,35 @@ public record MailServiceDto(string Key, string Name, string About, string CardS
 /// <param name="CustomBacksToCheck">Investment groups whose own card back has something in the chosen service's address area.</param>
 /// <param name="CostCents">What the site expects to pay for a card, as set on Billing: worth checking after a change of service.</param>
 public record MailingSetupDto(string Service, List<MailServiceDto> Services, string[] PayWithChoices, List<string> CustomBacksToCheck, int CostCents, int HeldUp);
+/// <summary>What to show of the mailing history. Dates are UTC days; Kind is "real", "test" or empty for both.</summary>
+public class MailHistoryQuery
+{
+    public DateOnly? From { get; set; }
+    public DateOnly? To { get; set; }
+    public int? GroupId { get; set; }
+    public int? RestaurantId { get; set; }
+    /// <summary>A mail house's key (postgrid, lob, click2mail).</summary>
+    public string? Service { get; set; }
+    /// <summary>ready, printing, processed_for_delivery, completed, cancelled, problem or refused.</summary>
+    public string? Status { get; set; }
+    public string? Kind { get; set; }
+    /// <summary>Part of the guest's name.</summary>
+    public string? Search { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 50;
+}
+/// <summary>
+/// One time a card was sent to a mail house (a CardSend), for the System Administrator's Mailing history.
+/// </summary>
+/// <param name="At">When the card was submitted to the mail house (UTC).</param>
+/// <param name="Platform">The mail house's name. Never shown to an investment group.</param>
+/// <param name="Status">Where it stands now: the mail house's latest status, "refused" when it would not take the card, "cancelled" when it was called off.</param>
+/// <param name="Number">Which attempt at sending this card it was: 1 for the first.</param>
+/// <param name="Removed">The comment has since been removed from the group's lists.</param>
+public record MailHistoryRow(int Id, int CommentId, int Number, DateTime At, int GroupId, string Group, int RestaurantId, string Restaurant, string Guest, bool Removed,
+    string? SentBy, string Service, string Platform, string Status, bool Test, bool Resend, DateTime? InMailAt, DateTime? StatusCheckedAt, string? Reference,
+    string? Address, string? Error, int BilledCents);
+public record MailHistoryPage(int Total, int Page, int PageSize, List<MailHistoryRow> Items, List<SourceCount> ByPlatform, List<SourceCount> ByStatus);
 public record MailServiceChoiceRequest([MaxLength(40)] string? Service);
 public record MailServiceKeyRequest([MaxLength(300)] string? ApiKey);
 /// <param name="Mode">"test" (the service's staging site) or "live".</param>

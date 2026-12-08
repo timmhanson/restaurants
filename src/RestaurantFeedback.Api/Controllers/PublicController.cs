@@ -31,7 +31,7 @@ public class PublicController(AppDbContext db, SiteOptions site, SiteMailing mai
         var b = mailing.Billing;
         var start = await newGroups.GetAsync(ct);
         return new PublicSiteDto(site.Name, site.Company, site.CompanyUrl, site.SalesEmail, await SelfSignUp.OpenAsync(db, mail, env, ct),
-            new PublicPrices(b.CostCents + b.FeeCents, b.ChargeHandPrintFee ? b.FeeCents : 0,
+            new PublicPrices(b.CostCents + b.FeeCents, b.ChargeHandPrintFee ? b.HandPrintCents : 0,
                 AiLevels.All.Select(l => new PublicAiLevel(l.Label, l.Says, l.PriceMills, AiLevels.Price(l.PriceMills))).ToList(),
                 ai.DefaultMonthlyLimitCents, ai.DefaultDesignTries, b.CardFeePercent, b.BankFeePercent))
         {

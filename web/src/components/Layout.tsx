@@ -61,6 +61,7 @@ export default function Layout() {
         { to: '/defaults', label: 'New Group Defaults', show: true },
         { to: '/reports', label: 'Reports', show: true, section: 'Insight' },
         { to: '/system-billing', label: 'Billing', show: true },
+        { to: '/mailing-history', label: 'Mailing History', show: true },
         { to: '/activity', label: 'Activity Log', show: true },
         { to: '/audit', label: 'Audit Log', show: true },
         { to: '/marketing/culvers', label: 'Culver’s Locations', show: true, section: 'Marketing' },

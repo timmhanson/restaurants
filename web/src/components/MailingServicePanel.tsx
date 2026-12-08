@@ -92,6 +92,11 @@ export default function MailingServicePanel({ onChanged }: { onChanged?: () => v
                 Billing has {money(setup.costCents)} as what the site pays for a card. Check it against {chosen.name}’s price on{' '}
                 <Link to="/system-billing">Billing</Link> whenever the company changes; what groups pay does not change by itself.
               </dd>
+              <dt>Cards sent</dt>
+              <dd>
+                <Link to="/mailing-history">Mailing History</Link> lists every card sent to be mailed: the group, the restaurant, the customer, where it
+                stands and which company has it.
+              </dd>
             </dl>
             {!chosen.live.configured && (
               <Alert kind="warn">
