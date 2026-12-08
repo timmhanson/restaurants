@@ -1041,7 +1041,11 @@ public class MailHistoryQuery
 /// <param name="Removed">The comment has since been removed from the group's lists.</param>
 public record MailHistoryRow(int Id, int CommentId, int Number, DateTime At, int GroupId, string Group, int RestaurantId, string Restaurant, string Guest, bool Removed,
     string? SentBy, string Service, string Platform, string Status, bool Test, bool Resend, DateTime? InMailAt, DateTime? StatusCheckedAt, string? Reference,
-    string? Address, string? Error, int BilledCents);
+    string? Address, string? Error, int BilledCents)
+{
+    /// <summary>What the card offers the guest, as the card says now.</summary>
+    public string? Offer { get; init; }
+}
 public record MailHistoryPage(int Total, int Page, int PageSize, List<MailHistoryRow> Items, List<SourceCount> ByPlatform, List<SourceCount> ByStatus);
 public record MailServiceChoiceRequest([MaxLength(40)] string? Service);
 public record MailServiceKeyRequest([MaxLength(300)] string? ApiKey);

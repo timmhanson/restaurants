@@ -178,8 +178,8 @@ export default function MailingHistoryPage() {
           <input type="date" value={f.to} min={f.from || undefined} onChange={(e) => set({ to: e.target.value })} />
         </label>
         <label className="field wide">
-          <span className="field-label">Customer name</span>
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Part of the customer’s name" />
+          <span className="field-label">Customer name or offer</span>
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Part of the customer’s name or the offer" />
         </label>
       </div>
       {error && <Alert kind="error">{error}</Alert>}
@@ -216,6 +216,7 @@ export default function MailingHistoryPage() {
                   <th>Investment group</th>
                   <th>Restaurant</th>
                   <th>Customer</th>
+                  <th>Offer</th>
                   <th>Current status</th>
                   <th>Mailing platform</th>
                 </tr>
@@ -254,6 +255,7 @@ function HistoryRow({ r, open, onToggle }: { r: MailHistoryRow; open: boolean; o
           {r.guest || <span className="muted">no name</span>}
           {r.removed && <div className="muted small">comment since removed</div>}
         </td>
+        <td>{r.offer || <span className="muted">none</span>}</td>
         <td>
           <Badge kind={s.kind}>{s.label}</Badge>
           {r.test && <> <Badge kind="warn" title="A test order: not printed, mailed or charged">test order</Badge></>}
@@ -263,7 +265,7 @@ function HistoryRow({ r, open, onToggle }: { r: MailHistoryRow; open: boolean; o
       </tr>
       {open && (
         <tr className="detail-row">
-          <td colSpan={6}>
+          <td colSpan={7}>
             <dl className="kv">
               <dt>Attempt</dt>
               <dd>

@@ -445,9 +445,9 @@ change is confirmed in a dialog that says what it means, and it is audited (`Mai
   with (its artwork failed, or the order is on hold): it shows on the Overview until someone looks.
 - **Mailing History** (`/mailing-history`, `GET /api/system/mailing/history`, System Administrators only) lists
   every attempt to send a card to a mail house, newest first, straight from the send history (`CardSend`): the
-  investment group, the restaurant, when it was submitted, the guest, where it stands now and which company has it,
+  investment group, the restaurant, when it was submitted, the guest, the offer on the card, where it stands now and which company has it,
   with the address, who sent it, the company's reference and what the group was billed behind each row. It filters
-  by group, restaurant, company, status, real or test orders, dates and the guest's name, downloads as a CSV
+  by group, restaurant, company, status, real or test orders, dates and the guest's name or the offer, downloads as a CSV
   (`MailingHistoryExported`, audited with the filters and the number of rows, never the guests), and **Check
   statuses now** asks the companies at once rather than waiting for the half-hourly round
   (`MailingStatusesChecked`). A card whose comment was later removed stays in it, marked. Cards a restaurant

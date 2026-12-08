@@ -148,9 +148,9 @@ public class SystemMailingController(AppDbContext db, AuditService audit, Curren
     {
         var items = await Rows(Filter(q).OrderByDescending(s => s.At).ThenByDescending(s => s.Id).Take(ExportLimit), ct);
         var sb = new StringBuilder();
-        sb.AppendLine("Submitted (UTC),Investment Group,Restaurant,Guest,Mailing Platform,Status,Test Order,Sent Again,In The Mail (UTC),Status Checked (UTC),Sent By,Reference,Mailed To,Billed,Problem");
+        sb.AppendLine("Submitted (UTC),Investment Group,Restaurant,Guest,Offer,Mailing Platform,Status,Test Order,Sent Again,In The Mail (UTC),Status Checked (UTC),Sent By,Reference,Mailed To,Billed,Problem");
         foreach (var r in items)
-            sb.AppendLine(string.Join(',', r.At.ToString("yyyy-MM-dd HH:mm:ss"), Csv(r.Group), Csv(r.Restaurant), Csv(r.Guest), r.Platform, StatusWords(r.Status), r.Test ? "Yes" : "", r.Resend ? "Yes" : "",
+            sb.AppendLine(string.Join(',', r.At.ToString("yyyy-MM-dd HH:mm:ss"), Csv(r.Group), Csv(r.Restaurant), Csv(r.Guest), Csv(r.Offer), r.Platform, StatusWords(r.Status), r.Test ? "Yes" : "", r.Resend ? "Yes" : "",
                 r.InMailAt?.ToString("yyyy-MM-dd HH:mm:ss") ?? "", r.StatusCheckedAt?.ToString("yyyy-MM-dd HH:mm:ss") ?? "", Csv(r.SentBy), Csv(r.Reference), Csv(r.Address),
                 (r.BilledCents / 100m).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), Csv(r.Error)));
         // What was looked for and how much came out, never the guests themselves.
@@ -193,7 +193,7 @@ public class SystemMailingController(AppDbContext db, AuditService audit, Curren
         if (!string.IsNullOrWhiteSpace(q.Search))
         {
             var like = "%" + q.Search.Trim().Replace("%", "").Replace("_", "") + "%";
-            rows = rows.Where(s => EF.Functions.Like(s.Comment.GuestFirstName + " " + s.Comment.GuestLastName, like));
+            rows = rows.Where(s => EF.Functions.Like(s.Comment.GuestFirstName + " " + s.Comment.GuestLastName, like) || EF.Functions.Like(s.Comment.CouponOffer ?? "", like));
         }
         return rows;
     }
@@ -215,7 +215,7 @@ public class SystemMailingController(AppDbContext db, AuditService audit, Curren
         var found = await rows.Select(s => new
         {
             s.Id, s.CommentId, s.Number, s.At, s.Comment.Restaurant.GroupId, Group = s.Comment.Restaurant.Group.Name, s.Comment.RestaurantId, Restaurant = s.Comment.Restaurant.Name,
-            s.Comment.GuestFirstName, s.Comment.GuestLastName, s.Comment.IsDeleted, s.ByName, s.MailService, s.Outcome, s.MailStatus, s.Test, s.Resend, s.InMailAt, s.StatusCheckedAt, s.MailId,
+            s.Comment.GuestFirstName, s.Comment.GuestLastName, s.Comment.CouponOffer, s.Comment.IsDeleted, s.ByName, s.MailService, s.Outcome, s.MailStatus, s.Test, s.Resend, s.InMailAt, s.StatusCheckedAt, s.MailId,
             s.StreetAddress, s.City, s.State, s.Zip, s.Error, s.CostCents, s.FeeCents
         }).ToListAsync(ct);
         static DateTime Utc(DateTime d) => DateTime.SpecifyKind(d, DateTimeKind.Utc);
@@ -226,7 +226,7 @@ public class SystemMailingController(AppDbContext db, AuditService audit, Curren
             var address = string.Join(", ", new[] { s.StreetAddress, cityLine }.Where(x => !string.IsNullOrWhiteSpace(x)));
             return new MailHistoryRow(s.Id, s.CommentId, s.Number, Utc(s.At), s.GroupId, s.Group, s.RestaurantId, s.Restaurant, $"{s.GuestFirstName} {s.GuestLastName}".Trim(), s.IsDeleted,
                 s.ByName, house.Key, house.Name, StatusOf(s.Outcome, s.MailStatus), s.Test, s.Resend, s.InMailAt is { } m ? Utc(m) : null, s.StatusCheckedAt is { } c ? Utc(c) : null, s.MailId,
-                address.Length > 0 ? address : null, s.Error, s.CostCents + s.FeeCents);
+                address.Length > 0 ? address : null, s.Error, s.CostCents + s.FeeCents) { Offer = string.IsNullOrWhiteSpace(s.CouponOffer) ? null : s.CouponOffer.Trim() };
         }).ToList();
     }
 

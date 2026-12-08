@@ -954,7 +954,7 @@ export interface MailingSetup {
 
 /** One time a card was sent to a mail house. status adds "refused" (the mail house would not take it) to the mailing statuses. */
 export interface MailHistoryRow {
-  id: number; commentId: number; number: number; at: string; groupId: number; group: string; restaurantId: number; restaurant: string; guest: string; removed: boolean
+  id: number; commentId: number; number: number; at: string; groupId: number; group: string; restaurantId: number; restaurant: string; guest: string; offer?: string | null; removed: boolean
   sentBy?: string | null; service: string; platform: string; status: MailStatus | 'refused'; test: boolean; resend: boolean; inMailAt?: string | null; statusCheckedAt?: string | null
   reference?: string | null; address?: string | null; error?: string | null; billedCents: number
 }

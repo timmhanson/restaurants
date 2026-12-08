@@ -502,6 +502,10 @@ public class MailHouseTests(ApiFactory factory)
             Assert.Equal(4, all.Total);
             Assert.All(all.Items, r => Assert.True(r.Group == group && r.GroupId == groupId && r.Restaurant == restaurant && r.RestaurantId == rid && r.Test && r.At > DateTime.UtcNow.AddMinutes(-10), r.ToString()));
             MailHistoryRow Row(MailHistoryPage page, string last) => page.Items.Single(r => r.Guest == "House " + last);
+            Assert.All(all.Items, r => Assert.Equal("a free ButterBurger value basket", r.Offer));
+            // The search finds a card by its offer as well as by its guest.
+            Assert.True((await site.GetFromJsonAsync<MailHistoryPage>($"/api/system/mailing/history?search=value%20basket&restaurantId={rid}"))!.Total >= 4);
+            Assert.Equal(0, (await site.GetFromJsonAsync<MailHistoryPage>($"/api/system/mailing/history?search=no%20such%20offer&restaurantId={rid}"))!.Total);
             Assert.True(Row(all, "Histpost") is { Platform: "PostGrid", Service: "postgrid", Status: MailStatuses.Ready, Removed: false, Address: "9 Mailer Rd, Joliet, IL 60431", BilledCents: 0 });
             Assert.True(Row(all, "Histlob") is { Platform: "Lob", Service: "lob", Status: MailStatuses.Ready, Removed: false, Error: null } l && l.Reference == lobId);
             Assert.True(Row(all, "Histnowhere") is { Platform: "Lob", Status: "refused", Reference: null } n && n.Error!.Contains("refused"));
@@ -544,7 +548,7 @@ public class MailHouseTests(ApiFactory factory)
             Assert.Equal(HttpStatusCode.OK, export.StatusCode);
             Assert.Equal("text/csv", export.Content.Headers.ContentType!.MediaType);
             var csv = await export.Content.ReadAsStringAsync();
-            Assert.Contains("Submitted (UTC),Investment Group,Restaurant,Guest,Mailing Platform,Status", csv);
+            Assert.Contains("Submitted (UTC),Investment Group,Restaurant,Guest,Offer,Mailing Platform,Status", csv);
             Assert.Equal(5, csv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
             Assert.Contains("House Histlob", csv);
             Assert.Contains("Lob,Handed to USPS,Yes", csv);
