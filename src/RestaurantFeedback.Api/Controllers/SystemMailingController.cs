@@ -222,7 +222,7 @@ public class SystemMailingController(AppDbContext db, AuditService audit, Curren
         var found = await rows.Select(s => new
         {
             s.Id, s.CommentId, s.Number, s.At, s.Comment.Restaurant.GroupId, Group = s.Comment.Restaurant.Group.Name, s.Comment.RestaurantId, Restaurant = s.Comment.Restaurant.Name,
-            s.Comment.GuestFirstName, s.Comment.GuestLastName, s.Comment.CouponOffer, s.Comment.IsDeleted, s.ByName, s.MailService, s.Outcome, s.MailStatus, s.Test, s.Resend, s.InMailAt, s.StatusCheckedAt, s.MailId, s.TrackStatus, s.TrackPlace, s.TrackOn,
+            s.Comment.GuestFirstName, s.Comment.GuestLastName, s.Comment.CouponOffer, s.Comment.IsDeleted, s.Comment.ArchiveId, s.ByName, s.MailService, s.Outcome, s.MailStatus, s.Test, s.Resend, s.InMailAt, s.StatusCheckedAt, s.MailId, s.TrackStatus, s.TrackPlace, s.TrackOn,
             s.StreetAddress, s.City, s.State, s.Zip, s.Error, s.CostCents, s.FeeCents
         }).ToListAsync(ct);
         static DateTime Utc(DateTime d) => DateTime.SpecifyKind(d, DateTimeKind.Utc);
@@ -233,7 +233,7 @@ public class SystemMailingController(AppDbContext db, AuditService audit, Curren
             var address = string.Join(", ", new[] { s.StreetAddress, cityLine }.Where(x => !string.IsNullOrWhiteSpace(x)));
             return new MailHistoryRow(s.Id, s.CommentId, s.Number, Utc(s.At), s.GroupId, s.Group, s.RestaurantId, s.Restaurant, $"{s.GuestFirstName} {s.GuestLastName}".Trim(), s.IsDeleted,
                 s.ByName, house.Key, house.Name, StatusOf(s.Outcome, s.MailStatus), s.Test, s.Resend, s.InMailAt is { } m ? Utc(m) : null, s.StatusCheckedAt is { } c ? Utc(c) : null, s.MailId,
-                address.Length > 0 ? address : null, s.Error, s.CostCents + s.FeeCents) { Offer = string.IsNullOrWhiteSpace(s.CouponOffer) ? null : s.CouponOffer.Trim(), Track = MailTrackDto.From(s.TrackStatus, s.TrackPlace, s.TrackOn) };
+                address.Length > 0 ? address : null, s.Error, s.CostCents + s.FeeCents) { Offer = string.IsNullOrWhiteSpace(s.CouponOffer) ? null : s.CouponOffer.Trim(), Track = MailTrackDto.From(s.TrackStatus, s.TrackPlace, s.TrackOn), Archived = s.ArchiveId != 0 };
         }).ToList();
     }
 

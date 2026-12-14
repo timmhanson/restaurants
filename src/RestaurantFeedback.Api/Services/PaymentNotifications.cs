@@ -39,7 +39,7 @@ public class PaymentNotifications(AppDbContext db, AuditService audit)
             await db.SaveChangesAsync(ct);
             return known;
         }
-        var invoice = read.PaymentId is null ? null : await db.MailInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.PaymentRef == read.PaymentId, ct);
+        var invoice = read.PaymentId is null ? null : await db.MailInvoices.AsNoTracking().IgnoreQueryFilters().FirstOrDefaultAsync(i => i.PaymentRef == read.PaymentId, ct);
         var row = new StripeEvent
         {
             EventId = read.EventId ?? $"none-{Guid.NewGuid():N}", Type = read.Type, CreatedAt = read.CreatedAt, LiveMode = read.LiveMode, ApiVersion = read.ApiVersion,

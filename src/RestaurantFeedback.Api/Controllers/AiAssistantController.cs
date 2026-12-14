@@ -253,7 +253,9 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
         if (!me.IsAdmin || me.GroupId is not int groupId) return Forbid();
         var range = MailLedger.Range(month) ?? MailLedger.Range(MailLedger.MonthKey(DateTime.UtcNow))!.Value;
         var mine = me.RestaurantIds.ToList();
-        var rows = await db.AiRequests.AsNoTracking().Where(r => r.GroupId == groupId && r.Kind != AiKinds.Design && r.At >= range.From && r.At < range.To && (me.IsGroupWide || mine.Contains(r.RestaurantId)))
+        // Requests from before the group's billing was archived are set aside with it.
+        var from = Archives.Later(range.From, await ledger.BillingFromAsync(groupId, ct));
+        var rows = await db.AiRequests.AsNoTracking().Where(r => r.GroupId == groupId && r.Kind != AiKinds.Design && r.At >= from && r.At < range.To && (me.IsGroupWide || mine.Contains(r.RestaurantId)))
             .OrderByDescending(r => r.At).Take(2000).ToListAsync(ct);
         var names = await db.Restaurants.AsNoTracking().Where(r => r.GroupId == groupId).ToDictionaryAsync(r => r.Id, r => r.Name, ct);
         var list = rows.Select(r => Row(r, names.GetValueOrDefault(r.RestaurantId, ""), null, false)).ToList();

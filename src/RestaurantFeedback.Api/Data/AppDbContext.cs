@@ -28,6 +28,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ContactRequest> ContactRequests => Set<ContactRequest>();
     public DbSet<SignUp> SignUps => Set<SignUp>();
     public DbSet<FreeUse> FreeUses => Set<FreeUse>();
+    public DbSet<GroupArchive> GroupArchives => Set<GroupArchive>();
     public DbSet<LocationScrape> LocationScrapes => Set<LocationScrape>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -48,7 +49,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<GuestComment>().HasIndex(c => new { c.RestaurantId, c.VisitDate });
         b.Entity<GuestComment>().HasIndex(c => c.GuestKey);
         b.Entity<GuestComment>().HasIndex(c => c.PhoneNormalized);
-        b.Entity<GuestComment>().HasQueryFilter(c => !c.IsDeleted);
+        // Removed comments and archived ones (GroupArchive) are left out everywhere unless a query says otherwise.
+        b.Entity<GuestComment>().HasQueryFilter(c => !c.IsDeleted && c.ArchiveId == 0);
+        b.Entity<GuestComment>().HasIndex(c => c.ArchiveId);
+        var archive = b.Entity<GroupArchive>();
+        archive.HasIndex(a => a.Key).IsUnique();
+        archive.HasIndex(a => a.GroupId);
+        archive.Property(a => a.Key).HasMaxLength(80);
+        archive.Property(a => a.Reason).HasMaxLength(500);
+        archive.HasOne<OwnerGroup>().WithMany().HasForeignKey(a => a.GroupId).OnDelete(DeleteBehavior.Cascade);
 
         // Comments are only ever soft-deleted, so activity rows keep a plain id rather than a navigation.
         b.Entity<CommentActivity>().HasIndex(a => new { a.CommentId, a.CreatedAt });
@@ -92,7 +101,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         billing.Property(g => g.BillingName).HasMaxLength(200);
         billing.Property(g => g.BillingEmail).HasMaxLength(200);
         var invoice = b.Entity<MailInvoice>();
-        invoice.HasIndex(i => new { i.GroupId, i.Month, i.Unit }).IsUnique();
+        // One bill per group, month and unit; an archived bill (ArchiveId) stands apart, so the month can be billed afresh.
+        invoice.HasIndex(i => new { i.GroupId, i.Month, i.Unit, i.ArchiveId }).IsUnique();
+        invoice.HasQueryFilter(i => i.ArchiveId == 0);
         invoice.Property(i => i.Unit).HasMaxLength(80);
         invoice.Property(i => i.UnitName).HasMaxLength(200);
         invoice.HasIndex(i => i.Status);

@@ -766,14 +766,18 @@ public static class AiOutcomes
 /// ever saved from it. A request that worked is charged at the price of its level when it was made; one that failed
 /// is recorded and not charged. Rows are added and, when a card is saved, linked to it; nothing else changes.
 /// </summary>
-public class AiLedger(AppDbContext db)
+public class AiLedger(AppDbContext db, Archives archives)
 {
     public IQueryable<AiRequest> Charged() => db.AiRequests.AsNoTracking().Where(r => r.Outcome == AiOutcomes.Ok && r.PriceMills > 0);
+
+    /// <summary>The moment a group's billing starts from when it has been archived (Archives), else null.</summary>
+    public Task<DateTime?> BillingFromAsync(int groupId, CancellationToken ct = default) => archives.BillingFromAsync(groupId, ct);
 
     /// <summary>What a group has been charged so far this calendar month (UTC), in tenths of a cent, and for how many requests.</summary>
     public async Task<(int Requests, int Mills)> ThisMonthAsync(int groupId, CancellationToken ct = default)
     {
-        var from = MailLedger.MonthStart(DateTime.UtcNow);
+        // The month, or what is left of it since the group's billing was archived.
+        var from = Archives.Later(MailLedger.MonthStart(DateTime.UtcNow), await archives.BillingFromAsync(groupId, ct));
         var rows = await Charged().Where(r => r.GroupId == groupId && r.At >= from).Select(r => r.PriceMills).ToListAsync(ct);
         return (rows.Count, rows.Sum());
     }
@@ -781,7 +785,9 @@ public class AiLedger(AppDbContext db)
     /// <summary>Each restaurant's requests in a month, for the bill: how many and what they come to, in whole cents.</summary>
     public async Task<List<(int GroupId, int RestaurantId, string Restaurant, int Requests, int Cents)>> MonthAsync(DateTime from, DateTime to, CancellationToken ct = default)
     {
-        var rows = await Charged().Where(r => r.At >= from && r.At < to).Select(r => new { r.GroupId, r.RestaurantId, r.PriceMills }).ToListAsync(ct);
+        var cuts = await archives.AllAsync(ct);
+        var rows = (await Charged().Where(r => r.At >= from && r.At < to).Select(r => new { r.GroupId, r.RestaurantId, r.PriceMills, r.At }).ToListAsync(ct))
+            .Where(r => !cuts.TryGetValue(r.GroupId, out var since) || r.At >= since).ToList();
         var names = await db.Restaurants.AsNoTracking().IgnoreQueryFilters().ToDictionaryAsync(r => r.Id, r => r.Name, ct);
         return rows.GroupBy(r => new { r.GroupId, r.RestaurantId })
             .Select(g => (g.Key.GroupId, g.Key.RestaurantId, names.GetValueOrDefault(g.Key.RestaurantId, "A restaurant"), g.Count(), AiLevels.Cents(g.Sum(r => r.PriceMills))))

@@ -129,7 +129,9 @@ public class MailStatusRefresher(AppDbContext db, SiteMailing site, ICardMailer 
         // A real card in the mail is asked about for some weeks, for what the post office says of it: also once it is
         // called "completed", unless that word itself means the post office delivered it (Lob's does).
         var since = DateTime.UtcNow.AddDays(-DaysTracked);
-        var q = db.Comments.Where(c => c.MailId != null && c.MailStatus != MailStatuses.Cancelled && c.MailStatus != MailStatuses.Delivered
+        // The site's own check goes on asking about archived cards, so Mailing History stays true; a group's check sees only its own.
+        var from = restaurantIds is null ? db.Comments.IgnoreQueryFilters().Where(c => !c.IsDeleted) : db.Comments;
+        var q = from.Where(c => c.MailId != null && c.MailStatus != MailStatuses.Cancelled && c.MailStatus != MailStatuses.Delivered
             && (c.MailStatus != "completed" || (!c.MailTest && (c.InMailAt == null || (c.MailedAt >= since && c.MailProvider != "Lob"))))
             && (c.MailStatus != "processed_for_delivery" || c.InMailAt == null || c.MailedAt == null || c.MailedAt >= since));
         if (restaurantIds is not null) q = q.Where(c => restaurantIds.Contains(c.RestaurantId));

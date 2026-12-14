@@ -310,10 +310,12 @@ public class SystemBillingController(AppDbContext db, AuditService audit, Curren
         var rows = await db.GroupBilling.AsNoTracking().ToListAsync(ct);
         var billed = (await ledger.ChargesAsync(null, ct)).Select(c => new { c.GroupId, c.At, c.Cents }).ToList();
         var allInvoices = await db.MailInvoices.AsNoTracking().OrderByDescending(i => i.Month).ThenBy(i => i.GroupId).ToListAsync(ct);
-        bool Overdue(MailInvoice i) => i.Status == InvoiceStatuses.Open && i.DueOn < today;
+        bool Overdue(MailInvoice i) => i.ArchiveId == 0 && i.Status == InvoiceStatuses.Open && i.DueOn < today;
         var credits = await db.GroupCredits.AsNoTracking().ToListAsync(ct);
         var balances = credits.GroupBy(c => c.GroupId).ToDictionary(g => g.Key, g => g.Sum(c => c.AmountCents));
-        var numbers = allInvoices.ToDictionary(i => i.Id, i => i.Number);
+        // Bills set aside with an archive: only shown here, marked, and counted in nothing.
+        var archivedInvoices = await db.MailInvoices.AsNoTracking().IgnoreQueryFilters().Where(i => i.ArchiveId != 0).OrderByDescending(i => i.Month).ThenBy(i => i.GroupId).ToListAsync(ct);
+        var numbers = allInvoices.Concat(archivedInvoices).ToDictionary(i => i.Id, i => i.Number);
 
         var mailOnSomewhere = (await db.Restaurants.AsNoTracking().Where(r => r.IsActive && r.MailOn).Select(r => r.GroupId).Distinct().ToListAsync(ct)).ToHashSet();
         var groupRows = groups.Select(g =>
@@ -329,7 +331,7 @@ public class SystemBillingController(AppDbContext db, AuditService audit, Curren
             };
         }).ToList();
 
-        var shown = allInvoices.Where(i => (groupId is null || i.GroupId == groupId) && (MailLedger.Range(month) is null || i.Month == month) && status switch
+        var shown = allInvoices.Concat(archivedInvoices).Where(i => (groupId is null || i.GroupId == groupId) && (MailLedger.Range(month) is null || i.Month == month) && status switch
         {
             null or "" or "all" => true,
             "overdue" => Overdue(i),
@@ -337,7 +339,7 @@ public class SystemBillingController(AppDbContext db, AuditService audit, Curren
         }).Take(300).Select(i => new SystemInvoiceDto(i.Id, i.GroupId, names.GetValueOrDefault(i.GroupId, "(removed group)"), i.Number, i.Month, MailLedger.MonthName(i.Month), i.Cards, i.CostCents,
             i.FeeCents, i.TotalCents, DateTime.SpecifyKind(i.IssuedAt, DateTimeKind.Utc), i.DueOn, i.Status, Overdue(i), i.PaidAt is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null, i.PaidHow,
             i.PaidNote, i.PaidBy, i.SurchargeCents, i.PaymentRef, i.PaymentError, i.EmailedAt is { } e ? DateTime.SpecifyKind(e, DateTimeKind.Utc) : null, i.EmailedTo,
-            i.PrintedAt is { } p ? DateTime.SpecifyKind(p, DateTimeKind.Utc) : null, i.DeliveryError, BillingService.Lines(i)) { CreditCents = i.CreditCents, DueCents = BillingService.Due(i), For = i.UnitName }).ToList();
+            i.PrintedAt is { } p ? DateTime.SpecifyKind(p, DateTimeKind.Utc) : null, i.DeliveryError, BillingService.Lines(i)) { CreditCents = i.CreditCents, DueCents = BillingService.Due(i), For = i.UnitName, Archived = i.ArchiveId != 0 }).ToList();
         // What Stripe has said about each of the bills shown.
         var shownIds = shown.Select(i => i.Id).ToList();
         var said = (await ToDtos(await db.StripeEvents.AsNoTracking().Where(e => e.InvoiceId != null && shownIds.Contains(e.InvoiceId.Value)).OrderByDescending(e => e.Id).ToListAsync(ct), ct))

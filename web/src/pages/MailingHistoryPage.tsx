@@ -265,6 +265,7 @@ function HistoryRow({ r, open, onToggle }: { r: MailHistoryRow; open: boolean; o
         <td>
           {r.guest || <span className="muted">no name</span>}
           {r.removed && <div className="muted small">comment since removed</div>}
+          {r.archived && !r.removed && <div className="muted small">comment archived</div>}
         </td>
         <td>{r.offer || <span className="muted">none</span>}</td>
         <td>

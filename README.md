@@ -703,6 +703,35 @@ The group sees how many it has left, never the reasons.
 Buying postage on a group's own postage account is hidden for now (`OWN_POSTAGE` in `web/src/features.ts`): cards are
 mailed for the group ("Mailed for you", listed first) or printed for a stamp by hand.
 
+### Starting a group afresh after a trial: archiving its comments and billing
+
+Once a group has tried the site out, the System Administrator can set its comments, its billing, or both aside so it
+starts clean (**Investment groups → Archive…**; `SystemArchivesController`, `GET/POST /api/system/groups/{id}/archive`,
+`SuperAdmin` only). Nothing is deleted, and an archive can be recalled from the same dialog at any time.
+
+- **Comments.** Every comment of the group gets the archive's id (`GuestComment.ArchiveId`) and the database context
+  leaves it out everywhere (the same filter that hides removed comments). The System Administrator still finds the
+  cards in Mailing History, marked "comment archived", and cards in the mail go on being tracked. A card already in a
+  guest's hand still scans as genuine, to read only.
+- **Billing.** Charges are worked out from cards, prints and the assistant's requests, so an archive of the billing is
+  a moment (`GroupArchive.At`, read by `Services/Archives`) before which nothing is charged any more: this month's
+  usage, the monthly limits, the assistant's requests list and the next bill all start from it. The group's bills get
+  the archive's id (`MailInvoice.ArchiveId`) and are hidden from the group and from everything that acts on bills
+  (sending, automatic payment, credit); Billing shows them to the System Administrator as "Archived". The billing
+  cannot be archived while a bank payment for one of its bills is on its way. Credit for free mailed cards whose
+  charge had not reached a bill goes aside with them, as a line of its own, so a trial card never becomes money to
+  spend; other unused credit and the payment method stay. The group's credit account shows what went before as one
+  "Carried over" line.
+- **Given at the same time**, if wanted: free mailed cards, free uses of the assistant and a credit in dollars. Each is
+  a line in its own account (`FreeUse`, `GroupCredit`) with the archive's reason, exactly as if given on its own.
+- **The confirmation** is the word `ARCHIVE` typed into the dialog, under a sentence naming the group, what is set
+  aside and what is given; a reason is required, and a key makes a repeated request archive nothing twice.
+- **Recalling** puts the comments and bills back and makes what was charged before count again; the credit for free
+  cards comes back with them. What was given with the archive stays. A bill whose month has been billed afresh since
+  stays archived.
+- **Logged**: `GroupArchived` and `GroupArchiveRecalled` in the audit log with the counts, amounts and reason, beside
+  the usual `FreeUsesAdjusted` and `GroupCreditAdded` rows for what was given.
+
 ## Marketing: every Culver's restaurant's address
 
 The System Administrator's menu has a **Marketing** section with **Culver's Locations** (`/marketing/culvers`,

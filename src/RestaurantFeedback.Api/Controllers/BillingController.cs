@@ -276,6 +276,14 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
             : [];
         // The group's credit account, without the System Administrator's notes.
         var creditRows = manage ? await db.GroupCredits.AsNoTracking().Where(c => c.GroupId == groupId).OrderByDescending(c => c.Id).Take(100).ToListAsync(ct) : [];
+        // After the group's billing was archived, the lines from before it are shown as one: what was carried over.
+        GroupCreditLine? carried = null;
+        if (manage && await ledger.BillingFromAsync(groupId, ct) is { } archivedAt)
+        {
+            var before = await db.GroupCredits.AsNoTracking().Where(c => c.GroupId == groupId && c.CreatedAt < archivedAt).SumAsync(c => (int?)c.AmountCents, ct) ?? 0;
+            creditRows = creditRows.Where(c => c.CreatedAt >= archivedAt).ToList();
+            if (before != 0) carried = new GroupCreditLine(DateTime.SpecifyKind(archivedAt, DateTimeKind.Utc), "carried", "Carried over", before, null);
+        }
         var billNumbers = manage ? await db.MailInvoices.AsNoTracking().Where(i => i.GroupId == groupId).ToDictionaryAsync(i => i.Id, i => i.Number, ct) : [];
         var creditBalance = manage ? await billing.CreditBalanceAsync(groupId, ct) : 0;
         var method = manage && b?.PayMethodId is not null
@@ -295,7 +303,7 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
             MailMode = GroupPolicy.SiteMode(s) is var siteMode && siteMode != MailChoices.Each ? siteMode : GroupPolicy.Mode(b),
             MailModeSetBySite = GroupPolicy.SiteMode(s) != MailChoices.Each || !GroupPolicy.Decides(b, GroupChoice.Mode),
             Credits = creditRows.Select(c => new GroupCreditLine(DateTime.SpecifyKind(c.CreatedAt, DateTimeKind.Utc), c.Kind, CreditKinds.Label(c.Kind), c.AmountCents,
-                c.InvoiceId is int id ? billNumbers.GetValueOrDefault(id) : null)).ToList()
+                c.InvoiceId is int id ? billNumbers.GetValueOrDefault(id) : null)).Concat(carried is null ? [] : new[] { carried }).ToList()
         };
     }
 }

@@ -275,6 +275,8 @@ export interface CardCheck {
   genuine: boolean; message: string; canRedeem: boolean
   /** A System Administrator looking at a card from outside its investment group: every detail, to look at only. */
   systemView?: boolean
+  /** For a System Administrator: the card is in an archive of its group's comments. */
+  archived?: boolean
   card?: {
     commentId: number; cardId: string; restaurant: string; guestName: string; offer?: string | null; dateIssued: string; expiresOn: string; expired: boolean
     redeemedOn?: string | null; redeemedByName?: string | null; sent: boolean; canOpen: boolean
@@ -407,6 +409,8 @@ export interface SystemInvoice extends Omit<Invoice, 'payFeeCents'> {
   notifications: PaymentNotification[]
   groupId: number; group: string; costCents: number; feeCents: number; paidNote?: string | null; paidBy?: string | null; paymentRef?: string | null
   emailedAt?: string | null; emailedTo?: string | null; printedAt?: string | null; deliveryError?: string | null
+  /** Set aside with an archive of the group's billing: shown here only, and nothing more happens to it unless the archive is recalled. */
+  archived?: boolean
 }
 export interface GroupBillingRow {
   groupId: number; group: string; active: boolean; feeCents?: number | null; effectiveFeeCents: number; limitCents?: number | null; effectiveLimitCents: number
@@ -960,7 +964,7 @@ export interface MailingSetup {
 
 /** One time a card was sent to a mail house. status adds "refused" (the mail house would not take it) to the mailing statuses. */
 export interface MailHistoryRow {
-  id: number; commentId: number; number: number; at: string; groupId: number; group: string; restaurantId: number; restaurant: string; guest: string; offer?: string | null; removed: boolean
+  id: number; commentId: number; number: number; at: string; groupId: number; group: string; restaurantId: number; restaurant: string; guest: string; offer?: string | null; removed: boolean; archived?: boolean
   sentBy?: string | null; service: string; platform: string; status: MailStatus | 'refused'; test: boolean; resend: boolean; inMailAt?: string | null; statusCheckedAt?: string | null
   reference?: string | null; address?: string | null; error?: string | null; billedCents: number
   track?: MailTrack | null

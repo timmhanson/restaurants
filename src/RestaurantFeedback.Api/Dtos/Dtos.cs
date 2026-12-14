@@ -540,6 +540,8 @@ public record CardCheck(bool Genuine, string Message, CardCheckDetails? Card, bo
 {
     /// <summary>Shown to a System Administrator who is not inside the card's investment group: every detail, to look at only.</summary>
     public bool SystemView { get; init; }
+    /// <summary>For a System Administrator: the card is in an archive of its group's comments.</summary>
+    public bool Archived { get; init; }
 }
 /// <param name="CanOpen">This person may open the card's full record on Comments.</param>
 public record CardCheckDetails(int CommentId, Guid CardId, string Restaurant, string GuestName, string? Offer, DateOnly DateIssued, DateOnly ExpiresOn, bool Expired,
@@ -655,7 +657,30 @@ public record SystemInvoiceDto(int Id, int GroupId, string Group, string Number,
     public string? For { get; init; }
     /// <summary>What Stripe has told the site about this bill's payment, newest first.</summary>
     public List<PaymentNotificationDto> Notifications { get; init; } = [];
+    /// <summary>Set aside with an archive of the group's billing: the group does not see it and nothing more happens to it unless the archive is recalled.</summary>
+    public bool Archived { get; init; }
 }
+
+// ---- Archiving a group's comments and billing (System Administrators) ----
+public record GroupArchiveDto(int Id, DateTime At, string By, bool Comments, bool Billing, string Reason, int CommentCount, int InvoiceCount, int SetAsideCents,
+    int FreeMailCards, int FreeAssistantUses, int CreditCents, DateTime? RecalledAt, string? RecalledBy)
+{
+    /// <summary>Credit for free mailed cards that was set aside with the cards it paid for.</summary>
+    public int FreeCardCreditCents { get; init; }
+}
+/// <summary>
+/// What archiving a group would set aside right now, what the group has left, and its archives so far.
+/// OwedCents: still owed on its bills. NotBilledCents: charged but not on a bill yet. PaymentOnItsWay: a bank payment
+/// for one of its bills has not arrived, so its billing cannot be archived yet.
+/// </summary>
+public record ArchivePlanDto(int GroupId, string Group, int Comments, int Bills, int OwedCents, int NotBilledCents, bool PaymentOnItsWay,
+    int FreeMailCards, int FreeAssistantUses, int CreditCents, int CentsPerCard, int MaxCreditCents, List<GroupArchiveDto> Archives)
+{
+    public string? Message { get; init; }
+}
+/// <param name="Confirm">The word ARCHIVE, typed by the person.</param>
+/// <param name="FreeMailCards">Free mailed cards to give at the same time (0 for none); likewise the assistant's free uses and a credit in cents.</param>
+public record ArchiveRequest(bool Comments, bool Billing, string? Confirm, string? Reason, int FreeMailCards, int FreeAssistantUses, int CreditCents, string? Key);
 /// <summary>One line of the credit log, with the System Administrator's details.</summary>
 public record GroupCreditDto(int Id, int GroupId, string Group, DateTime At, string Kind, string Label, int AmountCents, string Details, string By, string? InvoiceNumber);
 /// <param name="Kind">check, correction, bonus or other.</param>
@@ -1068,6 +1093,8 @@ public record MailHistoryRow(int Id, int CommentId, int Number, DateTime At, int
     public string? Offer { get; init; }
     /// <summary>The post office's latest word on this attempt, once there is one.</summary>
     public MailTrackDto? Track { get; init; }
+    /// <summary>The comment is in an archive of its group's comments: the group does not see it.</summary>
+    public bool Archived { get; init; }
 }
 public record MailHistoryPage(int Total, int Page, int PageSize, List<MailHistoryRow> Items, List<SourceCount> ByPlatform, List<SourceCount> ByStatus);
 public record MailServiceChoiceRequest([MaxLength(40)] string? Service);

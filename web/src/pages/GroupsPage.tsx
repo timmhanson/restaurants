@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthContext'
 import GroupPeoplePanel from '../components/GroupPeoplePanel'
 import { AiGroupEditor } from '../components/AiAssistant'
 import FreeUsesEditor from '../components/FreeUsesEditor'
+import ArchiveGroupModal from '../components/ArchiveGroupModal'
 import { OnboardingEditor } from '../components/SetupNotice'
 import GroupSettingsEditor from '../components/GroupSettingsEditor'
 import PermissionRulesEditor, { type PermissionChange } from '../components/PermissionRulesEditor'
@@ -20,6 +21,7 @@ export default function GroupsPage() {
   const [editing, setEditing] = useState<GroupDto | 'new' | null>(null)
   // The group whose people are shown under its row.
   const [showPeople, setShowPeople] = useState<number | null>(null)
+  const [archiving, setArchiving] = useState<GroupDto | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -78,6 +80,9 @@ export default function GroupsPage() {
                         {showPeople === g.id ? 'Hide users' : 'Users'}
                       </button>
                       <button type="button" className="btn btn-sm" onClick={() => setEditing(g)}>Edit</button>
+                      <button type="button" className="btn btn-sm" style={{ whiteSpace: 'nowrap' }} onClick={() => setArchiving(g)} title="Set this group’s comments or billing aside once it has tried the site out, and recall them" aria-label={`Archive comments or billing for ${g.name}`}>
+                        Archive…
+                      </button>
                       <button type="button" className="btn btn-sm btn-primary" onClick={() => viewAs(g)} title="See and use this group just as its Investment Group Administrator does" aria-label={`Impersonate an administrator of ${g.name}`}>
                         Impersonate
                       </button>
@@ -94,6 +99,7 @@ export default function GroupsPage() {
           </table>
         </div>
       )}
+      {archiving && <ArchiveGroupModal groupId={archiving.id} groupName={archiving.name} onClose={() => setArchiving(null)} onChanged={() => void load()} />}
       {editing && (
         <GroupModal
           group={editing === 'new' ? null : editing}

@@ -31,7 +31,8 @@ public class CardCheckController(AppDbContext db, AuditService audit, CurrentUse
             await audit.LogAsync(me, "CardCodeRejected", details: new { Reason = "The code is not one this site issued, or it was altered." });
             return new CardCheck(false, "This is not a genuine card code. It was not issued by this site, or it has been altered. Do not accept the coupon on the strength of it.", null, false);
         }
-        var c = await db.Comments.AsNoTracking().Include(x => x.Restaurant).ThenInclude(r => r.Group).FirstOrDefaultAsync(x => x.PublicId == cardId, ct);
+        // An archived card is still a card in a guest's hand: it is looked up too, to be read only.
+        var c = await db.Comments.AsNoTracking().IgnoreQueryFilters().Where(x => !x.IsDeleted).Include(x => x.Restaurant).ThenInclude(r => r.Group).FirstOrDefaultAsync(x => x.PublicId == cardId, ct);
         if (c is null)
         {
             await audit.LogAsync(me, "CardCodeRejected", details: new { Reason = "The card's record no longer exists.", CardId = cardId });
@@ -47,15 +48,20 @@ public class CardCheckController(AppDbContext db, AuditService audit, CurrentUse
         }
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var expired = c.RedeemedOn is null && today > c.ExpiresOn;
-        var message = c.RedeemedOn is not null
+        var archived = c.ArchiveId != 0;
+        var message = archived && !forSystem
+            ? (c.RedeemedOn is not null ? $"Genuine, but already redeemed on {c.RedeemedOn:MMM d, yyyy}. Do not accept it again."
+                : expired ? $"Genuine, but it expired on {c.ExpiresOn:MMM d, yyyy}."
+                : "Genuine. This card is from before your records were started afresh, so it cannot be opened or marked redeemed here. Check that the card in your hand says the same as below.")
+            : c.RedeemedOn is not null
             ? $"Genuine, but already redeemed on {c.RedeemedOn:MMM d, yyyy}{(string.IsNullOrWhiteSpace(c.RedeemedByName) ? "" : $" by {c.RedeemedByName}")}. Do not accept it again."
             : expired ? $"Genuine, but it expired on {c.ExpiresOn:MMM d, yyyy}."
             : "Genuine, and not redeemed yet. Check that the card in your hand says the same as below.";
-        await audit.LogAsync(me, "CardCodeChecked", "Comment", c.Id, new { CardId = cardId, Shown = true, Redeemed = c.RedeemedOn is not null, Expired = expired, AsSystemAdministrator = forSystem },
+        await audit.LogAsync(me, "CardCodeChecked", "Comment", c.Id, new { CardId = cardId, Shown = true, Redeemed = c.RedeemedOn is not null, Expired = expired, AsSystemAdministrator = forSystem, Archived = archived },
             c.RestaurantId, c.Restaurant.GroupId);
         return new CardCheck(true, message,
             new CardCheckDetails(c.Id, c.PublicId, c.Restaurant.Name, $"{c.GuestFirstName} {c.GuestLastName}".Trim(), c.CouponOffer, c.DateIssued, c.ExpiresOn, expired,
-                c.RedeemedOn, c.RedeemedByName, c.SentAt is not null, !forSystem && me.Has(ManagerPermission.ViewComments))
+                c.RedeemedOn, c.RedeemedByName, c.SentAt is not null, !forSystem && !archived && me.Has(ManagerPermission.ViewComments))
             {
                 Group = me.IsSuperAdmin ? c.Restaurant.Group.Name : null,
                 Reason = forSystem ? c.Reason : null,
@@ -63,9 +69,9 @@ public class CardCheckController(AppDbContext db, AuditService audit, CurrentUse
                 SentOn = forSystem && c.SentAt is { } sent ? DateOnly.FromDateTime(sent) : null,
                 MailedForThem = forSystem && c.MailId is not null && c.MailStatus != MailStatuses.Cancelled
             },
-            !forSystem && c.RedeemedOn is null && me.Has(ManagerPermission.MarkResponded))
+            !forSystem && !archived && c.RedeemedOn is null && me.Has(ManagerPermission.MarkResponded))
         {
-            SystemView = forSystem
+            SystemView = forSystem, Archived = archived && forSystem
         };
     }
 }

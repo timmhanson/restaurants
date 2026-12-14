@@ -419,7 +419,8 @@ function InvoiceRows({ invoice: i, open, onToggle, busy, onPaid, onVoid, onReope
         </td>
         <td>{fmtDate(i.dueOn)}</td>
         <td>
-          {i.overdue ? <Badge kind="danger">Overdue</Badge> : <Badge kind={s.kind}>{s.label}</Badge>}
+          {i.archived ? <Badge kind="neutral">Archived</Badge> : i.overdue ? <Badge kind="danger">Overdue</Badge> : <Badge kind={s.kind}>{s.label}</Badge>}
+          {i.archived && <div className="muted small">{s.label} when set aside</div>}
           {i.status === 'paid' && <div className="muted small">{fmtDay(i.paidAt)}{i.paidHow ? `, ${PAID_WITH[i.paidHow]?.toLowerCase() ?? i.paidHow}` : ''}</div>}
           {i.paymentError && <div className="small" style={{ color: 'var(--danger)' }}>Payment failed</div>}
           {i.notifications.filter((n) => n.needsALook).slice(0, 1).map((n) => <div key={n.id}><NotificationBadge n={n} /></div>)}
@@ -430,7 +431,8 @@ function InvoiceRows({ invoice: i, open, onToggle, busy, onPaid, onVoid, onReope
           {i.deliveryError && <div className="small" style={{ color: 'var(--danger)' }}>Not sent</div>}
         </td>
         <td>
-          <div className="row-actions">
+          {i.archived && <span className="muted small">Set aside with the group’s billing. Recall the archive on Investment groups to act on it.</span>}
+          <div className="row-actions" style={i.archived ? { display: 'none' } : undefined}>
             {i.status === 'open' && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={onPaid} aria-label={`Mark bill ${i.number} as paid`}>Mark paid</button>}
             {i.status !== 'void' && <button type="button" className="btn btn-sm" disabled={busy} onClick={onSend} aria-label={`Send bill ${i.number} again`}>Send again</button>}
             {(i.status === 'void' || (i.status === 'paid' && !i.paymentRef)) && (

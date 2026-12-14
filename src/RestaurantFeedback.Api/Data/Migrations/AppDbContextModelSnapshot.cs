@@ -684,6 +684,78 @@ namespace RestaurantFeedback.Api.Data.Migrations
                     b.ToTable("FreeUses");
                 });
 
+            modelBuilder.Entity("RestaurantFeedback.Api.Models.GroupArchive", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Billing")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CommentCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Comments")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CreditCents")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FreeAssistantUses")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FreeCardCreditCents")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FreeMailCards")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("InvoiceCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("RecalledAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RecalledBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SetAsideCents")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.ToTable("GroupArchives");
+                });
+
             modelBuilder.Entity("RestaurantFeedback.Api.Models.GroupBilling", b =>
                 {
                     b.Property<int>("GroupId")
@@ -885,6 +957,9 @@ namespace RestaurantFeedback.Api.Data.Migrations
 
                     b.Property<string>("AddressStatus")
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("ArchiveId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("AuthorizedBy")
                         .HasColumnType("TEXT");
@@ -1110,6 +1185,8 @@ namespace RestaurantFeedback.Api.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ArchiveId");
+
                     b.HasIndex("GuestKey");
 
                     b.HasIndex("MailId");
@@ -1268,6 +1345,9 @@ namespace RestaurantFeedback.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("ArchiveId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("Cards")
                         .HasColumnType("INTEGER");
 
@@ -1364,7 +1444,7 @@ namespace RestaurantFeedback.Api.Data.Migrations
 
                     b.HasIndex("Status");
 
-                    b.HasIndex("GroupId", "Month", "Unit")
+                    b.HasIndex("GroupId", "Month", "Unit", "ArchiveId")
                         .IsUnique();
 
                     b.ToTable("MailInvoices");
@@ -1710,6 +1790,15 @@ namespace RestaurantFeedback.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Comment");
+                });
+
+            modelBuilder.Entity("RestaurantFeedback.Api.Models.GroupArchive", b =>
+                {
+                    b.HasOne("RestaurantFeedback.Api.Models.OwnerGroup", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("RestaurantFeedback.Api.Models.GroupBilling", b =>

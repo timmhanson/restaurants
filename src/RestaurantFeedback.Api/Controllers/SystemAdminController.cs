@@ -86,8 +86,8 @@ public class SystemAdminController(AppDbContext db, AppInfo app, IWebHostEnviron
         if (failedPayments > 0)
             attention.Add(new("medium", $"{failedPayments} mailing bill payment{(failedPayments == 1 ? "" : "s")} did not go through", "The group has been shown why on its Billing page. Billing lists them.", "/system-billing"));
         var monthFrom = MailLedger.MonthStart(now);
-        var usedThisMonth = (await ledger.Billed().Where(c => c.MailedAt >= monthFrom)
-            .Select(c => new { c.Restaurant.GroupId, Cents = (c.MailEstimateCents ?? 0) + (c.MailFeeCents ?? 0) }).ToListAsync()).GroupBy(c => c.GroupId).ToDictionary(g => g.Key, g => g.Sum(c => c.Cents));
+        // What counts against each group's limit: cards mailed for it this month (and since its billing was archived, if it was).
+        var usedThisMonth = (await ledger.ChargesAsync()).Where(c => !c.Printed && c.At >= monthFrom).GroupBy(c => c.GroupId).ToDictionary(g => g.Key, g => g.Sum(c => c.Cents));
         foreach (var g in groups.Where(g => g.IsActive && usedThisMonth.ContainsKey(g.Id)))
         {
             var limit = billingRows.FirstOrDefault(b => b.GroupId == g.Id)?.MonthlyLimitCents ?? siteMailing.Billing.MonthlyLimitCents;

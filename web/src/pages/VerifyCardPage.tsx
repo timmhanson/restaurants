@@ -74,7 +74,7 @@ export default function VerifyCardPage() {
                 {card.group && (
                   <>
                     <dt>Investment group</dt>
-                    <dd>{card.group}</dd>
+                    <dd>{card.group}{check.archived ? ' (this card is in an archive of the group’s comments; the group does not see it)' : ''}</dd>
                   </>
                 )}
                 {check.systemView && (

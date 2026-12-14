@@ -330,6 +330,11 @@ public class GuestComment
     public DateTime? UpdatedAt { get; set; }
     public int? UpdatedByUserId { get; set; }
     public bool IsDeleted { get; set; }
+    /// <summary>
+    /// The archive (GroupArchive) that set this comment aside, or 0 while it is not archived. An archived comment is
+    /// kept whole but shows nowhere in its group until a System Administrator recalls the archive.
+    /// </summary>
+    public int ArchiveId { get; set; }
 }
 
 public enum ActivityKind
@@ -608,6 +613,8 @@ public class MailInvoice
     public string Unit { get; set; } = "";
     public string? UnitName { get; set; }
     public string Number { get; set; } = "";
+    /// <summary>The archive (GroupArchive) that set this bill aside, or 0. An archived bill is not shown to the group, sent, charged or paid with credit.</summary>
+    public int ArchiveId { get; set; }
     public int Cards { get; set; }
     public int CostCents { get; set; }
     public int FeeCents { get; set; }
@@ -1069,6 +1076,42 @@ public class FreeUse
     public int? CreatedByUserId { get; set; }
     /// <summary>So the same line cannot be recorded twice.</summary>
     public string Key { get; set; } = "";
+}
+
+/// <summary>
+/// One time a System Administrator set a group's comments, its billing, or both aside: after a trial, so the group
+/// starts clean. Nothing is deleted. Archived comments and bills carry this row's id and are hidden from the group;
+/// with Billing, everything the group was charged before <see cref="At"/> stops counting (cards, prints and the
+/// assistant: see Services.Archives). Recalling puts it all back. What was given at the same time (free uses, credit)
+/// is noted here and recorded in its own account, and is not taken back by a recall.
+/// </summary>
+public class GroupArchive
+{
+    public int Id { get; set; }
+    public int GroupId { get; set; }
+    public DateTime At { get; set; } = DateTime.UtcNow;
+    public string By { get; set; } = "";
+    public int? ByUserId { get; set; }
+    public bool Comments { get; set; }
+    public bool Billing { get; set; }
+    /// <summary>Why, in the System Administrator's words. The group does not see this.</summary>
+    public string Reason { get; set; } = "";
+    public int CommentCount { get; set; }
+    public int InvoiceCount { get; set; }
+    /// <summary>What was set aside with the billing: still owed on its bills, and charged but not yet on a bill.</summary>
+    public int SetAsideCents { get; set; }
+    public int FreeMailCards { get; set; }
+    public int FreeAssistantUses { get; set; }
+    public int CreditCents { get; set; }
+    /// <summary>
+    /// Credit for free mailed cards whose charge was set aside before it reached a bill: taken out of the group's
+    /// credit with a line of its own, so a free trial card does not turn into money to spend. A recall puts it back.
+    /// </summary>
+    public int FreeCardCreditCents { get; set; }
+    /// <summary>Sent with the request, so pressing the button twice cannot archive twice.</summary>
+    public string Key { get; set; } = "";
+    public DateTime? RecalledAt { get; set; }
+    public string? RecalledBy { get; set; }
 }
 
 public static class FreeKinds

@@ -136,6 +136,14 @@ See README.md for the architecture, roles and deployment.
   left, never the reasons. A free mailed card is billed and paid for with a credit of its price; a free press is an
   `AiRequest` with `Free` set. Once they are used up, spending needs a payment method wherever the group must have one,
   and the screen says so with the way to Billing.
+- **An archive sets a group's comments or billing aside; it never deletes, and it can be recalled** (`GroupArchive`,
+  `SystemArchivesController`, System Administrators only, with the word ARCHIVE typed, a reason and a key). Archived
+  comments and bills carry the archive's id (`ArchiveId`) and are left out by the database context itself: a query
+  that must still see them (Mailing History, the mail-status check, a scanned card, what was billed) says
+  `IgnoreQueryFilters()` and keeps `!IsDeleted`. Archived billing is a moment (`Services/Archives`): anything that
+  adds up what a group was charged goes through `MailLedger` / `AiLedger`, which leave out what came before it. A
+  group is never shown the archive or its reason, only that it starts clean. What is given with an archive is given through
+  the usual accounts (`FreeUse`, `GroupCredit`), each with its own audit row.
 - **The name is "Next One On Us"**, with "A Granary Software, LLC company" under it (`Brand.tsx`): use the component,
   never a hand-written title.
 - **Every screen must read well on a phone** (390 pixels wide): nothing spills past the edge, fields to fill in or choose

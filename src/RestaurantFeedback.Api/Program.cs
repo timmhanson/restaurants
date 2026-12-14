@@ -103,6 +103,7 @@ builder.Services.AddSingleton<SiteMailing>();
 builder.Services.AddSingleton<DatabaseHealth>();
 builder.Services.AddSingleton<CardCodes>();
 builder.Services.AddScoped<SiteAddress>();
+builder.Services.AddScoped<Archives>();
 builder.Services.AddScoped<MailLedger>();
 // What a new investment group starts with, and each group's free uses (a trial, or given by the System Administrator).
 builder.Services.AddScoped<FreeUses>();

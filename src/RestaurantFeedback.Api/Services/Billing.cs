@@ -142,7 +142,7 @@ public record Charge(int GroupId, string Group, int RestaurantId, string Restaur
 /// What each investment group has been billed for mailed cards. A card counts in the calendar month (UTC) it was
 /// sent, at the cost and fee recorded on it then; test orders and cancelled cards are never billed.
 /// </summary>
-public class MailLedger(AppDbContext db, SiteMailing site)
+public class MailLedger(AppDbContext db, SiteMailing site, Archives archives)
 {
     public static DateTime MonthStart(DateTime utc) => new(utc.Year, utc.Month, 1, 0, 0, 0, DateTimeKind.Utc);
     public static string MonthKey(DateTime utc) => utc.ToString("yyyy-MM", CultureInfo.InvariantCulture);
@@ -159,6 +159,16 @@ public class MailLedger(AppDbContext db, SiteMailing site)
         db.Comments.AsNoTracking().Where(c => c.MailId != null && !c.MailTest && c.MailStatus != MailStatuses.Cancelled && c.MailedAt != null);
 
     /// <summary>
+    /// Every card that is not removed, archived ones included: archiving a group's comments hides them, it does not
+    /// take back what they cost. (Archiving its billing does that, from a moment on: see Archives.)
+    /// </summary>
+    private IQueryable<GuestComment> Kept() => db.Comments.AsNoTracking().IgnoreQueryFilters().Where(c => !c.IsDeleted);
+    private IQueryable<GuestComment> BilledKept() => Kept().Where(c => c.MailId != null && !c.MailTest && c.MailStatus != MailStatuses.Cancelled && c.MailedAt != null);
+    private IQueryable<CardSend> EarlierKept() =>
+        db.CardSends.AsNoTracking().IgnoreQueryFilters().Where(s => s.Method == SendMethods.Mail && s.Outcome == SendOutcomes.Sent && !s.Test && s.MailId != null
+                                                                    && s.MailStatus != MailStatuses.Cancelled && s.MailId != s.Comment.MailId && !s.Comment.IsDeleted);
+
+    /// <summary>
     /// Earlier sends of cards that have since been sent again. The card itself only carries its latest send, so
     /// the ones before it are billed from the card's history: mailed for real, not cancelled, and not the send
     /// the card carries now.
@@ -167,12 +177,16 @@ public class MailLedger(AppDbContext db, SiteMailing site)
         db.CardSends.AsNoTracking().Where(s => s.Method == SendMethods.Mail && s.Outcome == SendOutcomes.Sent && !s.Test && s.MailId != null
                                                && s.MailStatus != MailStatuses.Cancelled && s.MailId != s.Comment.MailId);
 
+    /// <summary>The moment a group's billing starts from when it has been archived (Archives), else null.</summary>
+    public Task<DateTime?> BillingFromAsync(int groupId, CancellationToken ct = default) => archives.BillingFromAsync(groupId, ct);
+
     public async Task<(int Cards, int Cents)> ThisMonthAsync(int groupId, CancellationToken ct = default)
     {
-        var from = MonthStart(DateTime.UtcNow);
-        var rows = await Billed().Where(c => c.Restaurant.GroupId == groupId && c.MailedAt >= from)
+        // The month, or what is left of it since the group's billing was archived.
+        var from = Archives.Later(MonthStart(DateTime.UtcNow), await archives.BillingFromAsync(groupId, ct));
+        var rows = await BilledKept().Where(c => c.Restaurant.GroupId == groupId && c.MailedAt >= from)
             .Select(c => new { Cost = c.MailEstimateCents ?? 0, Fee = c.MailFeeCents ?? 0 }).ToListAsync(ct);
-        var earlier = await BilledEarlierSends().Where(s => s.Comment.Restaurant.GroupId == groupId && s.At >= from).Select(s => new { Cost = s.CostCents, Fee = s.FeeCents }).ToListAsync(ct);
+        var earlier = await EarlierKept().Where(s => s.Comment.Restaurant.GroupId == groupId && s.At >= from).Select(s => new { Cost = s.CostCents, Fee = s.FeeCents }).ToListAsync(ct);
         return (rows.Count + earlier.Count, rows.Sum(r => r.Cost + r.Fee) + earlier.Sum(r => r.Cost + r.Fee));
     }
 
@@ -200,9 +214,10 @@ public class MailLedger(AppDbContext db, SiteMailing site)
     /// </summary>
     public async Task<List<Charge>> ChargesAsync(int? groupId = null, CancellationToken ct = default)
     {
-        var mailed = Billed();
-        var earlier = BilledEarlierSends();
-        var printed = db.Comments.AsNoTracking().Where(c => c.PrintFeeCents != null && c.PrintFeeCents > 0 && c.PrintFeeAt != null);
+        var mailed = BilledKept();
+        var earlier = EarlierKept();
+        var printed = Kept().Where(c => c.PrintFeeCents != null && c.PrintFeeCents > 0 && c.PrintFeeAt != null);
+        var cuts = await archives.AllAsync(ct);
         if (groupId is int g)
         {
             mailed = mailed.Where(c => c.Restaurant.GroupId == g);
@@ -212,9 +227,11 @@ public class MailLedger(AppDbContext db, SiteMailing site)
         var e = await earlier.Select(s => new { s.Comment.Restaurant.GroupId, Group = s.Comment.Restaurant.Group.Name, s.Comment.RestaurantId, Restaurant = s.Comment.Restaurant.Name, s.At, Cost = s.CostCents, Fee = s.FeeCents }).ToListAsync(ct);
         var a = await mailed.Select(c => new { c.Restaurant.GroupId, Group = c.Restaurant.Group.Name, c.RestaurantId, Restaurant = c.Restaurant.Name, At = c.MailedAt!.Value, Cost = c.MailEstimateCents ?? 0, Fee = c.MailFeeCents ?? 0 }).ToListAsync(ct);
         var b = await printed.Select(c => new { c.Restaurant.GroupId, Group = c.Restaurant.Group.Name, c.RestaurantId, Restaurant = c.Restaurant.Name, At = c.PrintFeeAt!.Value, Fee = c.PrintFeeCents!.Value }).ToListAsync(ct);
-        return [.. a.Select(c => new Charge(c.GroupId, c.Group, c.RestaurantId, c.Restaurant, c.At, c.Cost, c.Fee, false)),
+        List<Charge> all = [.. a.Select(c => new Charge(c.GroupId, c.Group, c.RestaurantId, c.Restaurant, c.At, c.Cost, c.Fee, false)),
                 .. e.Select(c => new Charge(c.GroupId, c.Group, c.RestaurantId, c.Restaurant, c.At, c.Cost, c.Fee, false)),
                 .. b.Select(c => new Charge(c.GroupId, c.Group, c.RestaurantId, c.Restaurant, c.At, 0, c.Fee, true))];
+        // Nothing from before a group's billing was archived is charged any more.
+        return cuts.Count == 0 ? all : all.Where(c => !cuts.TryGetValue(c.GroupId, out var from) || c.At >= from).ToList();
     }
 
     /// <summary>
@@ -273,6 +290,8 @@ public class BillingService(AppDbContext db, SiteMailing site, MailLedger ledger
         // The month's AI assistant requests: one row for each restaurant, in whole cents, counted apart from cards.
         rows.AddRange((await aiLedger.MonthAsync(range.From, range.To, ct)).Select(a => new { a.GroupId, a.RestaurantId, a.Restaurant, Cost = 0, Fee = a.Cents, Printed = false, Ai = true, Units = a.Requests }));
         var have = await db.MailInvoices.Where(i => i.Month == month).Select(i => i.GroupId).ToListAsync(ct);
+        // An archived bill for the same month keeps its number, so a new one takes another.
+        var taken = (await db.MailInvoices.IgnoreQueryFilters().Where(i => i.Month == month).Select(i => i.Number).ToListAsync(ct)).ToHashSet();
         var settings = site.Billing;
         var splits = await db.GroupBilling.AsNoTracking().ToDictionaryAsync(b => b.GroupId, BillSplits.Of, ct);
         var sets = await db.Restaurants.AsNoTracking().Where(r => r.BillSet != null).ToDictionaryAsync(r => r.Id, r => r.BillSet!.Trim(), ct);
@@ -297,10 +316,12 @@ public class BillingService(AppDbContext db, SiteMailing site, MailLedger ledger
                 var lines = u.GroupBy(r => new { r.RestaurantId, r.Restaurant, r.Printed, r.Ai }).OrderBy(r => r.Key.Restaurant).ThenBy(r => r.Key.Ai).ThenBy(r => r.Key.Printed)
                     .Select(r => new InvoiceLine(r.Key.RestaurantId, r.Key.Restaurant, r.Sum(x => x.Units), r.Sum(x => x.Cost + x.Fee)) { Printed = r.Key.Printed, Ai = r.Key.Ai }).ToList();
                 var first = u.First();
+                var number = $"{month.Replace("-", "")}-{g.Key:000}" + (whole ? "" : $"-{n + 1:00}");
+                while (!taken.Add(number)) number += "A";
                 mine.Add(new MailInvoice
                 {
                     GroupId = g.Key, Month = month, Unit = whole ? "" : u.Key, UnitName = whole ? null : UnitOf(first.RestaurantId, first.Restaurant).Name,
-                    Number = $"{month.Replace("-", "")}-{g.Key:000}" + (whole ? "" : $"-{n + 1:00}"), Cards = u.Count(r => !r.Ai), CostCents = cost, FeeCents = fee,
+                    Number = number, Cards = u.Count(r => !r.Ai), CostCents = cost, FeeCents = fee,
                     TotalCents = cost + fee, LinesJson = JsonSerializer.Serialize(lines, Json), IssuedAt = DateTime.UtcNow,
                     DueOn = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(settings.DueDays)
                 });
