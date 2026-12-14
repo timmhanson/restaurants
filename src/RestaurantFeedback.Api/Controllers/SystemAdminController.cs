@@ -147,6 +147,14 @@ public class SystemAdminController(AppDbContext db, AppInfo app, IWebHostEnviron
             attention.Add(new("high", $"{held.Count()} card{(held.Count() == 1 ? " is" : "s are")} held up at {held.Key}",
                 $"{held.Key} has {(held.Count() == 1 ? "it" : "them")} and cannot go on (the artwork failed, or the order is on hold): {string.Join(", ", held.Select(c => c.Restaurant).Distinct().Take(5))}. "
                 + $"Look in {held.Key}\u2019s own dashboard for the reason; the restaurant can send the card again from Sent Postcards.", "/connected-systems"));
+        // Cards the post office sent back or sent on somewhere else in the last two months: the guest did not get them where they were addressed.
+        var twoMonths = DateTime.UtcNow.AddDays(-60);
+        var cameBack = await db.CardSends.AsNoTracking().Where(s => s.Method == SendMethods.Mail && s.Outcome == SendOutcomes.Sent && !s.Test && s.At >= twoMonths)
+            .Where(MailTracking.SendInTrouble).Select(s => s.Comment.Restaurant.Name).ToListAsync();
+        if (cameBack.Count > 0)
+            attention.Add(new("medium", $"The post office returned or re-routed {cameBack.Count} mailed card{(cameBack.Count == 1 ? "" : "s")}",
+                $"In the last 60 days, at {string.Join(", ", cameBack.Distinct().Take(5))}. Mailing History lists {(cameBack.Count == 1 ? "it" : "them")} with what the post office said; the restaurant sees it on the card too, and can correct the address and send it again.",
+                "/mailing-history?tracking=trouble"));
         var inTheWay = await MailingChecks.CustomBacksInTheWayAsync(db, house.Key);
         if (inTheWay.Count > 0)
             attention.Add(new("medium", $"{inTheWay.Count} card design{(inTheWay.Count == 1 ? " has" : "s have")} something where {house.Name} prints the address",

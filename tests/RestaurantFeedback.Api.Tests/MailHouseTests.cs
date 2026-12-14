@@ -469,6 +469,175 @@ public class MailHouseTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task What_the_post_office_says_about_a_card_is_read_from_each_mail_house()
+    {
+        // PostGrid passes on the barcode's status, its day and the zip code it was scanned in.
+        var postGrid = PostGridMailer.Read(JsonDocument.Parse("""{"id":"postcard_1","status":"processed_for_delivery","live":true,"imbStatus":"out_for_delivery","imbDate":"2026-12-13T18:20:00.000Z","imbZIPCode":"53711"}""").RootElement);
+        Assert.Equal(new MailTrack("Out for delivery", "ZIP 53711", new DateOnly(2026, 12, 13)), postGrid.Track);
+        Assert.Equal("Returned to sender", PostGridMailer.Read(JsonDocument.Parse("""{"id":"postcard_1","status":"completed","imbStatus":"returned_to_sender"}""").RootElement).Track!.Status);
+        Assert.Null(PostGridMailer.Read(JsonDocument.Parse("""{"id":"postcard_1","status":"printing","imbStatus":null}""").RootElement).Track);
+
+        // Lob lists every scan: the latest one counts, whatever order they come in. Early in the morning in UTC is still the day before here.
+        var lobAccount = new MailAccount(LobLiveKey, "Saved in the site", null, null) { Service = MailServices.Lob };
+        var lob = LobMailer.Read(JsonDocument.Parse("""
+            {"id":"psc_1","send_date":"2026-12-01T08:00:00.000Z","tracking_events":[
+              {"name":"In Local Area","time":"2026-12-13T02:10:00.000Z","location":"53711"},
+              {"name":"Mailed","time":"2026-12-09T15:00:00.000Z","location":null},
+              {"name":"In Transit","time":"2026-12-10T15:00:00.000Z","location":"60290"}]}
+            """).RootElement, lobAccount);
+        Assert.Equal(("processed_for_delivery", new MailTrack("In Local Area", "ZIP 53711", new DateOnly(2026, 12, 12))), (lob.Status, lob.Track));
+        Assert.Null(LobMailer.Read(JsonDocument.Parse("""{"id":"psc_1","send_date":"2026-12-01T08:00:00.000Z","tracking_events":[]}""").RootElement, lobAccount).Track);
+        Assert.Null(LobMailer.Read(JsonDocument.Parse("""{"id":"psc_1","deleted":true,"send_date":"2026-12-01T08:00:00.000Z","tracking_events":[{"name":"Mailed"}]}""").RootElement, lobAccount).Track);
+
+        // Click2Mail does not publish what its tracking answer looks like, so it is read by what its parts are called.
+        MailTrack? C2M(string xml) => Click2MailMailer.ReadTracking(XElement.Parse(xml));
+        Assert.Equal(new MailTrack("Arrived at Recipient PO", "MADISON, WI", new DateOnly(2026, 12, 14)), C2M("""
+            <job><id>311</id><status>0</status><description>Success</description><tracking>
+              <barCode>0040012345678901234567890123456</barCode><status>Arrived at Recipient PO</status><dateTime>12/14/2026</dateTime><statusLocation>MADISON, WI</statusLocation>
+            </tracking></job>
+            """));
+        // Several scans of the one card: the latest. Other spellings of the same parts are understood too.
+        Assert.Equal(new MailTrack("Out for Delivery", "MADISON, WI", new DateOnly(2026, 12, 15)), C2M("""
+            <tracking><status>0</status><description>Success</description>
+              <trackingDetail><imbBarcode>0040</imbBarcode><eventDescription>Out for Delivery</eventDescription><eventDate>2026-12-15 07:12:00</eventDate><city>MADISON</city><state>WI</state></trackingDetail>
+              <trackingDetail><imbBarcode>0040</imbBarcode><eventDescription>Accepted at USPS Origin Facility</eventDescription><eventDate>2026-12-11 21:40:00</eventDate><city>CHICAGO</city><state>IL</state></trackingDetail>
+            </tracking>
+            """));
+        // A piece with no barcode given is still read, by its status with a place or a day.
+        Assert.Equal(new MailTrack("In Transit", "CHICAGO, IL", new DateOnly(2026, 12, 11)), C2M("""
+            <job><status>0</status><description>Success</description><mailPiece><recipient>Pat Example</recipient><status>In Transit</status><lastUpdate>12/11/2026</lastUpdate><eventLocation>CHICAGO, IL</eventLocation></mailPiece></job>
+            """));
+        // Its own "0, Success" is its answer code, not a scan; and an answer with nothing in it says nothing.
+        Assert.Null(C2M("<job><id>311</id><status>0</status><description>Success</description></job>"));
+        Assert.Null(C2M("<job><id>311</id><status>0</status><description>Success</description><tracking><barCode>0040</barCode><status>0</status></tracking></job>"));
+
+        // It is only asked once a real card is in the mail, and the card's status stands when it has nothing to say.
+        var house = new FakeClick2Mail();
+        var mailer = new Click2MailMailer(new HttpClient(house), new Click2MailOptions());
+        var real = new MailAccount("a-password", "Saved in the site", null, null) { Service = MailServices.Click2Mail, Username = "real-user", Staging = false, PayWith = "User Credit" };
+        var staging = real with { Staging = true };
+        var pdf = Pdf(MailServices.Click2Mail);
+        var request = new MailPostcardRequest(
+            new MailContact("Pat", "Example", null, "9 Mailer Rd", null, "Joliet", "IL", "60431"), new MailContact(null, null, "Test Culver's", "1 Test St", null, "Joliet", "IL", "60431"),
+            "", "", "A card", [])
+        { Files = new CardFiles(() => pdf, () => pdf, _ => pdf) };
+        var id = (await mailer.CreatePostcardAsync(real, request, "rf-card8-0")).Id;
+        bool AskedForTracking() => house.Calls.Any(c => c.What == "GET jobs/#/tracking");
+        Assert.True(await mailer.GetPostcardAsync(real, id) is { Status: MailStatuses.Ready, Track: null } && !AskedForTracking());
+        house.Describe(id, "MAILED");
+        Assert.True(await mailer.GetPostcardAsync(staging, id) is { Status: "processed_for_delivery", Track: null } && !AskedForTracking());
+        Assert.True(await mailer.GetPostcardAsync(real, id) is { Status: "processed_for_delivery", Track: null } && AskedForTracking());
+        house.Tracking[id] = "<job><status>0</status><description>Success</description><tracking><barCode>0040</barCode><status>Arrived at Recipient PO</status><dateTime>12/14/2026</dateTime><statusLocation>MADISON, WI</statusLocation></tracking></job>";
+        Assert.Equal(new MailTrack("Arrived at Recipient PO", "MADISON, WI", new DateOnly(2026, 12, 14)), (await mailer.GetPostcardAsync(real, id)).Track);
+        var asked = house.Calls.Last(c => c.What == "GET jobs/#/tracking");
+        Assert.Equal(("rest.click2mail.com", $"/molpro/jobs/{id}/tracking"), (asked.Host, asked.Path));
+
+        // A card sent back, or sent on somewhere else, is trouble; one on its way is not.
+        Assert.All(new[] { "Returned to Sender", "Return to sender processed", "Re-routed", "Rerouted", "Forwarded", "Undeliverable as addressed" }, s => Assert.True(MailTracking.Trouble(s)));
+        Assert.All(new[] { "Arrived at Recipient PO", "In Transit", "Out for delivery", "Delivered", null }, s => Assert.False(MailTracking.Trouble(s)));
+        // What is kept is one tidy line, and what a group reads never names a company.
+        Assert.Equal(new MailTrack("In Transit", "ZIP 60290", null), MailTracking.Of("  In\n Transit ", " ZIP 60290 ", null));
+        Assert.Null(MailTracking.Of("  ", "MADISON, WI", new DateOnly(2026, 12, 14)));
+        Assert.Equal(80, MailTracking.Of(new string('x', 500), null, null)!.Status.Length);
+        Assert.Equal(new MailTrackDto("Returned to the mailing service", "The mailing service's plant", new DateOnly(2026, 12, 14), true), MailTrackDto.From("Returned to Lob", "Click2Mail's plant", new DateOnly(2026, 12, 14)));
+        Assert.Null(MailTrackDto.From(null, "MADISON, WI", null));
+    }
+
+    [Fact]
+    public async Task The_post_offices_scans_show_on_a_mailed_card_for_the_group_and_in_Mailing_History()
+    {
+        var (owner, site, rid, groupId) = await SetUpAsync();
+        var cardId = 0;
+        try
+        {
+            Assert.Equal(HttpStatusCode.OK, (await site.PutAsJsonAsync("/api/system/mailing/lob/key", new MailServiceKeyRequest(LobTestKey))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await site.PutAsJsonAsync("/api/system/mailing/lob/key", new MailServiceKeyRequest(LobLiveKey))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await site.PutAsJsonAsync("/api/system/mailing/service", new MailServiceChoiceRequest("lob"))).StatusCode);
+            var card = await Create(owner, Card(rid, "Tracked"));
+            cardId = card.Id;
+            Assert.True((await Mail(owner, card.Id)).Outcomes.Single().Ok);
+            var lobId = factory.Lob.Postcards.Last().Id;
+
+            async Task<MailStatusDto> Check() => (await (await owner.PostAsJsonAsync("/api/comments/mail/status", new CardIdsRequest([card.Id]))).Content.ReadFromJsonAsync<List<MailStatusDto>>())!.Single();
+            async Task<(CommentSummary Card, string Raw)> Seen()
+            {
+                var raw = await (await owner.GetAsync($"/api/comments?ids={card.Id}")).Content.ReadAsStringAsync();
+                return (JsonSerializer.Deserialize<PagedResult<CommentSummary>>(raw, new JsonSerializerOptions(JsonSerializerDefaults.Web))!.Items.Single(), raw);
+            }
+            Task<MailHistoryPage> History(string query) => site.GetFromJsonAsync<MailHistoryPage>("/api/system/mailing/history?search=Tracked&" + query)!;
+
+            // A test order is never printed or mailed, so whatever comes back about it, the post office has said nothing.
+            factory.Lob.Change(lobId, events: ["Mailed|2026-12-09T15:00:00.000Z|"]);
+            Assert.True(await Check() is { Status: "processed_for_delivery", Track: null });
+            Assert.Null((await Seen()).Card.Track);
+            Assert.Equal(0, (await History("tracking=any")).Total);
+
+            // The same card as a real order (the tests cannot place one): now its scans are kept.
+            await Db(async db =>
+            {
+                (await db.Comments.FindAsync(card.Id))!.MailTest = false;
+                foreach (var s in await db.CardSends.Where(s => s.CommentId == card.Id).ToListAsync()) s.Test = false;
+                return await db.SaveChangesAsync();
+            });
+            Assert.Equal(1, (await History("tracking=none")).Total);
+            factory.Lob.Change(lobId, events: ["Mailed|2026-12-09T15:00:00.000Z|", "In Local Area|2026-12-12T15:00:00.000Z|53711"]);
+            var local = new MailTrackDto("In Local Area", "ZIP 53711", new DateOnly(2026, 12, 12), false);
+            Assert.Equal(local, (await Check()).Track);
+            var (seen, raw) = await Seen();
+            Assert.True(seen.Track == local && seen.InMailAt is not null && seen.MailStatus == "processed_for_delivery");
+            Assert.DoesNotMatch(Names, raw);
+            var sendsRaw = await (await owner.GetAsync($"/api/comments/{card.Id}/sends")).Content.ReadAsStringAsync();
+            Assert.Equal(local, JsonSerializer.Deserialize<List<CardSendDto>>(sendsRaw, new JsonSerializerOptions(JsonSerializerDefaults.Web))!.Single().Track);
+            Assert.DoesNotMatch(Names, sendsRaw);
+            // The group's download says it too.
+            var groupCsv = await (await owner.GetAsync($"/api/comments/export?restaurantId={rid}")).Content.ReadAsStringAsync();
+            Assert.Contains("USPS: In Local Area (ZIP 53711) 2026-12-12", groupCsv);
+
+            // Mailing History shows it on the row and in its download, and can be narrowed by it.
+            var row = (await History("tracking=any")).Items.Single();
+            Assert.True(row.Track == local && row.Platform == "Lob" && !row.Test);
+            Assert.Equal(0, (await History("tracking=none")).Total);
+            Assert.Equal(0, (await History("tracking=trouble")).Total);
+            var csv = await (await site.GetAsync("/api/system/mailing/history/export?search=Tracked")).Content.ReadAsStringAsync();
+            Assert.Contains("Mailing Platform,Status,USPS Tracking,Tracking Place,Tracking Day,", csv);
+            Assert.Contains("Lob,Handed to USPS,In Local Area,ZIP 53711,2026-12-12,", csv);
+            Assert.DoesNotContain("returned or re-routed", await (await site.GetAsync("/api/system/overview")).Content.ReadAsStringAsync());
+
+            // The post office sends it back. The half-hourly round (here: "Check statuses now") picks it up, though the card's own status has not changed.
+            factory.Lob.Change(lobId, events: ["Mailed|2026-12-09T15:00:00.000Z|", "In Local Area|2026-12-12T15:00:00.000Z|53711", "Returned to Sender|2026-12-14T15:00:00.000Z|60431"]);
+            Assert.Equal(HttpStatusCode.OK, (await site.PostAsync("/api/system/mailing/history/refresh", null)).StatusCode);
+            var back = new MailTrackDto("Returned to Sender", "ZIP 60431", new DateOnly(2026, 12, 14), true);
+            Assert.Equal(back, (await History("tracking=trouble")).Items.Single().Track);
+            Assert.Equal(back, (await Seen()).Card.Track);
+            // The System Administrator is told, with the way to the cards.
+            var overview = await (await site.GetAsync("/api/system/overview")).Content.ReadAsStringAsync();
+            Assert.Contains("The post office returned or re-routed 1 mailed card", overview);
+            Assert.Contains("/mailing-history?tracking=trouble", overview);
+            // Sending is still not replying, and the day it went into the mail is noted once.
+            var after = await Db(async db => (await db.Comments.FindAsync(card.Id))!);
+            Assert.False(after.Responded);
+            Assert.Equal(seen.InMailAt!.Value.ToString("yyyy-MM-dd HH:mm:ss"), after.InMailAt!.Value.ToString("yyyy-MM-dd HH:mm:ss"));
+            // A removed comment keeps what the post office said in its audit row.
+            Assert.True((await owner.DeleteAsync($"/api/comments/{card.Id}")).IsSuccessStatusCode);
+            var removed = await Db(db => db.AuditLogs.Where(a => a.Action == "CommentDeleted" && a.EntityId == card.Id.ToString()).Select(a => a.Details).SingleAsync());
+            Assert.Contains("Returned to Sender (ZIP 60431) 2026-12-14", removed);
+        }
+        finally
+        {
+            // Not left as a real card in trouble for the other tests to count or bill.
+            await Db(async db =>
+            {
+                foreach (var c in await db.Comments.IgnoreQueryFilters().Where(c => c.Id == cardId).ToListAsync())
+                    (c.MailStatus, c.MailTest, c.TrackStatus, c.TrackPlace, c.TrackOn) = (MailStatuses.Cancelled, true, null, null, null);
+                foreach (var s in await db.CardSends.IgnoreQueryFilters().Where(s => s.CommentId == cardId).ToListAsync())
+                    (s.MailStatus, s.Test, s.TrackStatus, s.TrackPlace, s.TrackOn) = (MailStatuses.Cancelled, true, null, null, null);
+                return await db.SaveChangesAsync();
+            });
+            await BackToPostGridAsync();
+        }
+    }
+
+    [Fact]
     public async Task The_System_Administrator_sees_every_card_sent_to_a_mail_house_and_nobody_else_does()
     {
         var (owner, site, rid, groupId) = await SetUpAsync();
@@ -548,11 +717,11 @@ public class MailHouseTests(ApiFactory factory)
             Assert.Equal(HttpStatusCode.OK, export.StatusCode);
             Assert.Equal("text/csv", export.Content.Headers.ContentType!.MediaType);
             var csv = await export.Content.ReadAsStringAsync();
-            Assert.Contains("Submitted (UTC),Investment Group,Restaurant,Guest,Offer,Mailing Platform,Status", csv);
+            Assert.Contains("Submitted (UTC),Investment Group,Restaurant,Guest,Offer,Mailing Platform,Status,USPS Tracking,Tracking Place,Tracking Day,", csv);
             Assert.Equal(5, csv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
             Assert.Contains("House Histlob", csv);
-            Assert.Contains("Lob,Handed to USPS,Yes", csv);
-            Assert.Contains("PostGrid,Waiting to print,Yes", csv);
+            Assert.Contains("Lob,Handed to USPS,,,,Yes", csv);
+            Assert.Contains("PostGrid,Waiting to print,,,,Yes", csv);
             Assert.Contains("Refused", csv);
             var audit = await Db(db => db.AuditLogs.Where(a => a.Action == "MailingHistoryExported" || a.Action == "MailingStatusesChecked").OrderBy(a => a.Id).Select(a => a.Action + " " + a.Details).ToListAsync());
             Assert.Contains(audit, a => a.StartsWith("MailingStatusesChecked"));
@@ -660,7 +829,8 @@ public class FakeLob : HttpMessageHandler
         return JsonSerializer.Serialize(new
         {
             id, url = $"https://lob-assets.test/{id}.pdf", send_date = s.Send.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"), status = s.Status, deleted = s.Deleted,
-            tracking_events = s.Events.Select(name => new { name }), date_modified = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+            // An event may carry its time and zip code: "In Local Area|2026-12-12T15:00:00.000Z|53711".
+            tracking_events = s.Events.Select(e => e.Split('|')).Select(e => new { name = e[0], time = e.ElementAtOrDefault(1), location = e.ElementAtOrDefault(2) }), date_modified = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
         });
     }
 
@@ -690,6 +860,8 @@ public class FakeClick2Mail : HttpMessageHandler
     public List<Job> Jobs { get; } = [];
     /// <summary>What was asked: the host, the path, the account's user name, the call with ids taken out ("POST jobs/#/submit"), and whether it was accepted.</summary>
     public List<(string Host, string Path, string User, string What, bool Ok)> Calls { get; } = [];
+    /// <summary>What Click2Mail answers when asked for a job's tracking, by job id. A job with none here has nothing to track yet.</summary>
+    public Dictionary<string, string> Tracking { get; } = [];
     public bool ShortOfCredit { get; set; }
     public bool RefuseCancel { get; set; }
     public bool Down { get; set; }
@@ -761,6 +933,9 @@ public class FakeClick2Mail : HttpMessageHandler
             }
             var one = Regex.Match(rest, @"^jobs/(\d+)").Groups[1].Value is { Length: > 0 } jobId ? Jobs.FirstOrDefault(j => j.Id == jobId) : null;
             if (one is null) return Xml(HttpStatusCode.NotFound, "<error><status>404</status><description>Not found</description></error>");
+            if (what == "GET jobs/#/tracking")
+                return Tracking.TryGetValue(one.Id, out var scans) ? Xml(HttpStatusCode.OK, scans)
+                    : Xml(HttpStatusCode.BadRequest, "<error><status>400</status><description>Could not find mailingId for job</description></error>");
             if (what == "GET jobs/#") return Xml(HttpStatusCode.Created, $"<job><id>{one.Id}</id><status>0</status><description>{one.Description}</description></job>");
             if (what == "POST jobs/#/submit")
             {

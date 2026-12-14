@@ -2,12 +2,12 @@ import CorrectAddressModal from '../components/CorrectAddressModal'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, downloadBlob } from '../api/client'
-import type { CardArea, CommentSummary, MailOutcome, MailPreview, MailStatus, MailStatusInfo, PagedResult, PrintConfig } from '../api/types'
+import type { CardArea, CommentSummary, MailOutcome, MailPreview, MailStatus, MailStatusInfo, MailTrack, PagedResult, PrintConfig } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { AddressBadge } from '../components/AddressCheckNote'
 import { followUpsChanged } from '../components/FollowUpNotice'
 import { hasMailingAddress } from '../components/PostcardFace'
-import { Alert, Badge, Confirm, Spinner } from '../components/ui'
+import { Alert, Badge, Confirm, Spinner, fmtDate } from '../components/ui'
 
 const money = (cents: number) => `$${(cents / 100).toFixed(2)}`
 const name = (c?: CommentSummary) => (c ? `${c.guestFirstName} ${c.guestLastName}` : 'a card')
@@ -22,13 +22,34 @@ export const MAIL_STATUS: Record<MailStatus, { label: string; kind: 'neutral' | 
   problem: { label: 'held up', kind: 'danger' },
 }
 
-export function MailStatusBadge({ status, test }: { status?: MailStatus | null; test?: boolean }) {
+/** What the post office last said, in one line: "Arrived at Recipient PO, MADISON, WI, Dec 14, 2026". */
+export const trackWords = (t?: MailTrack | null) => (t ? [t.status, t.place, t.on ? fmtDate(t.on) : null].filter(Boolean).join(', ') : null)
+
+/** What the post office last said about a mailed card, under its status. In red when the card was returned or sent on elsewhere. */
+export function TrackLine({ track }: { track?: MailTrack | null }) {
+  if (!track) return null
+  const where = [track.place, track.on ? fmtDate(track.on) : null].filter(Boolean).join(' · ')
+  return (
+    <div
+      className="small track-line"
+      style={track.trouble ? { color: 'var(--danger)' } : undefined}
+      title={track.trouble ? 'The post office did not deliver this card where it was addressed' : 'The latest scan of the card by the post office'}
+    >
+      <span className={track.trouble ? undefined : 'muted'}>USPS: </span>
+      {track.status}
+      {where && <span className={track.trouble ? undefined : 'muted'}> · {where}</span>}
+    </div>
+  )
+}
+
+export function MailStatusBadge({ status, test, track }: { status?: MailStatus | null; test?: boolean; track?: MailTrack | null }) {
   if (!status) return null
   const s = MAIL_STATUS[status] ?? { label: status, kind: 'neutral' as const }
   return (
     <>
       <Badge kind={s.kind} title="This card is printed and mailed for you">Mailing: {s.label}</Badge>
       {test && <> <Badge kind="warn" title="A test order: not printed, mailed or charged">test order</Badge></>}
+      {status !== 'cancelled' && <TrackLine track={track} />}
     </>
   )
 }
@@ -384,7 +405,7 @@ export default function MailCardsPage() {
                           {why ? (
                             <Badge kind="warn">{why}</Badge>
                           ) : status && status !== 'cancelled' ? (
-                            <MailStatusBadge status={status} test={c.mailTest || outcomes[c.id]?.test} />
+                            <MailStatusBadge status={status} test={c.mailTest || outcomes[c.id]?.test} track={statuses[c.id] ? statuses[c.id].track : c.track} />
                           ) : outcomes[c.id] && !outcomes[c.id].ok ? (
                             <Badge kind="danger">not sent</Badge>
                           ) : (

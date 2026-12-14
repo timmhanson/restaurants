@@ -219,6 +219,8 @@ public record CommentSummary(
     public Guid CardId { get; init; }
     /// <summary>Printed and mailed for the group by the site's mail house: its status (ready, printing, processed_for_delivery, completed, cancelled).</summary>
     public string? MailStatus { get; init; }
+    /// <summary>The post office's latest word on the mailed card, once there is one.</summary>
+    public MailTrackDto? Track { get; init; }
     public DateTime? MailedAt { get; init; }
     public bool MailTest { get; init; }
     public DateOnly? RedeemedOn { get; init; }
@@ -253,7 +255,8 @@ public record CommentSummary(
         GuestEmail = c.GuestEmail, EmailSubject = c.EmailSubject, EmailBody = c.EmailBody, Mood = c.Mood,
         Source = c.Source, AddressStatus = c.AddressStatus, PrintedAt = c.PrintedAt, PrintedByName = c.PrintedByName, PrintCount = c.PrintCount, PostageCents = c.PostageCents,
         PostageLabelUrl = c.PostageLabelUrl, PostageTrackingCode = c.PostageTrackingCode, PostageTest = c.PostageTest,
-        PrintFeeCents = c.PrintFeeCents, CardId = c.PublicId, MailStatus = c.MailId == null ? null : c.MailStatus, MailedAt = c.MailedAt, MailTest = c.MailTest, RedeemedOn = c.RedeemedOn,
+        PrintFeeCents = c.PrintFeeCents, CardId = c.PublicId, MailStatus = c.MailId == null ? null : c.MailStatus,
+        Track = c.MailId == null || c.MailStatus == Services.MailStatuses.Cancelled ? null : MailTrackDto.From(c.TrackStatus, c.TrackPlace, c.TrackOn), MailedAt = c.MailedAt, MailTest = c.MailTest, RedeemedOn = c.RedeemedOn,
         RedeemedByName = c.RedeemedByName, FollowedUpOn = c.FollowedUpOn, FollowedUpByName = c.FollowedUpByName,
         ReplyMethod = c.ReplyMethod, RepliedOn = c.RepliedOn, LastActivityAt = c.LastActivityAt
     };
@@ -487,11 +490,23 @@ public record MailRequest(int[] CommentIds, int ConfirmCount, int ConfirmCentsPe
 /// One attempt to send a card, for its history. BilledCents is the one price the group pays for a mailed attempt
 /// (never the split). MailStatus is the mailing service's latest status of that attempt.
 /// </summary>
+/// <summary>
+/// What the post office last said about a mailed card: what happened, where and the day. Trouble: it is no longer on
+/// its way to the guest (returned, or sent on elsewhere). Groups read it too, so it never carries a mail house's name.
+/// </summary>
+public record MailTrackDto(string Status, string? Place, DateOnly? On, bool Trouble)
+{
+    public static MailTrackDto? From(string? status, string? place, DateOnly? on) =>
+        string.IsNullOrWhiteSpace(status) ? null
+            : new(Services.MailStatuses.ForClients(status), place is null ? null : Services.MailStatuses.ForClients(place), on, Services.MailTracking.Trouble(status));
+}
 public record CardSendDto(int Number, DateTime At, string? ByName, string Method, string Outcome, bool Resend, string? StreetAddress, string? City, string? State, string? Zip,
     string? AddressStatus, string? MailStatus, bool Test, int BilledCents, string? Error)
 {
     /// <summary>When this attempt really went into the mail; null until the mailing service has handed it to the post office.</summary>
     public DateTime? InMailAt { get; init; }
+    /// <summary>The post office's latest word on this attempt, once there is one.</summary>
+    public MailTrackDto? Track { get; init; }
 }
 /// <param name="Status">The mail house's status: ready, printing, processed_for_delivery, completed or cancelled.</param>
 public record MailOutcome(int CommentId, bool Ok, string? Status, bool Test, bool AlreadyMailed, string? Error)
@@ -502,7 +517,11 @@ public record MailOutcome(int CommentId, bool Ok, string? Status, bool Test, boo
 /// <summary>A guest's mailing address as corrected by the person sending the card.</summary>
 public record CardAddressRequest([MaxLength(200)] string? StreetAddress, [MaxLength(100)] string? City, [MaxLength(40)] string? State, [MaxLength(20)] string? Zip);
 /// <param name="HasProof">The mail house has a proof of the printed card, fetched through comments/{id}/mail/proof.</param>
-public record MailStatusDto(int CommentId, string? Status, bool Test, bool HasProof, string? Error);
+public record MailStatusDto(int CommentId, string? Status, bool Test, bool HasProof, string? Error)
+{
+    /// <summary>The post office's latest word on the card, once there is one.</summary>
+    public MailTrackDto? Track { get; init; }
+}
 public record MailPreview(string FrontHtml, string BackHtml)
 {
     /// <summary>Where the mail house in use prints the address, postage and barcode on the back, for the preview to shade.</summary>
@@ -1025,6 +1044,8 @@ public class MailHistoryQuery
     public string? Service { get; set; }
     /// <summary>ready, printing, processed_for_delivery, completed, cancelled, problem or refused.</summary>
     public string? Status { get; set; }
+    /// <summary>What the post office said: "any" (it has said something), "none" (in the mail and nothing yet) or "trouble" (returned, or sent on elsewhere).</summary>
+    public string? Tracking { get; set; }
     public string? Kind { get; set; }
     /// <summary>Part of the guest's name.</summary>
     public string? Search { get; set; }
@@ -1045,6 +1066,8 @@ public record MailHistoryRow(int Id, int CommentId, int Number, DateTime At, int
 {
     /// <summary>What the card offers the guest, as the card says now.</summary>
     public string? Offer { get; init; }
+    /// <summary>The post office's latest word on this attempt, once there is one.</summary>
+    public MailTrackDto? Track { get; init; }
 }
 public record MailHistoryPage(int Total, int Page, int PageSize, List<MailHistoryRow> Items, List<SourceCount> ByPlatform, List<SourceCount> ByStatus);
 public record MailServiceChoiceRequest([MaxLength(40)] string? Service);

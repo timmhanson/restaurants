@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace RestaurantFeedback.Api.Services;
@@ -256,7 +257,14 @@ public class LobMailer
             : events.Count > 0 ? "processed_for_delivery"
             : sendAt is { } at && at <= (nowUtc ?? DateTime.UtcNow) ? "printing"
             : MailStatuses.Ready;
-        return new MailedPostcard(id, status, !account.Test, Text(e, "url"), sendAt?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) { UpdatedAt = Date(Text(e, "date_modified")) };
+        // The post office's latest scan: Lob lists them oldest first, each with its name ("In Local Area"), a time and a zip code.
+        var last = e.TryGetProperty("tracking_events", out var all) && all.ValueKind == JsonValueKind.Array
+            ? all.EnumerateArray().Where(x => !string.IsNullOrWhiteSpace(Text(x, "name"))).Select((x, i) => (Event: x, At: Date(Text(x, "time")), i)).OrderBy(x => x.At ?? DateTime.MinValue).ThenBy(x => x.i).Select(x => (JsonElement?)x.Event).LastOrDefault()
+            : null;
+        var track = last is { } scan && !deleted
+            ? MailTracking.Of(Text(scan, "name"), Text(scan, "location") is { Length: > 0 } where ? (Regex.IsMatch(where, @"^\d{5}(-\d{4})?$") ? "ZIP " + where : where) : null, Date(Text(scan, "time")) is { } when ? MailTracking.UsDay(when) : null)
+            : null;
+        return new MailedPostcard(id, status, !account.Test, Text(e, "url"), sendAt?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) { UpdatedAt = Date(Text(e, "date_modified")), Track = track };
     }
 
     private static DateTime? Date(string? s) =>
@@ -298,7 +306,7 @@ public class Click2MailOptions
 /// its "appSignature" and is looked for by it before a new one is made. A submitted job can be cancelled only before
 /// production starts, and only when the account pays by invoice.
 /// </summary>
-public class Click2MailMailer(HttpClient http, Click2MailOptions options)
+public class Click2MailMailer(HttpClient http, Click2MailOptions options, ILogger<Click2MailMailer>? log = null)
 {
     /// <summary>Click2Mail's other ways to pay need a card or bank number sent with every job, and those never touch this site.</summary>
     public static readonly string[] PayWithChoices = ["User Credit", "Invoice"];
@@ -402,7 +410,65 @@ public class Click2MailMailer(HttpClient http, Click2MailOptions options)
     public async Task<MailedPostcard> GetPostcardAsync(MailAccount account, string id, CancellationToken ct = default)
     {
         var job = await SendAsync(HttpMethod.Get, $"jobs/{Uri.EscapeDataString(id)}", account, null, "the card", ct);
-        return new MailedPostcard(Value(job, "id") ?? id, StatusOf(Value(job, "description")), !account.Test, null, null);
+        var status = StatusOf(Value(job, "description"));
+        // Once a real card is mailed, Click2Mail passes on the post office's scans of its barcode.
+        var track = MailStatuses.InTheMail(status) && !account.Test ? await TrackAsync(account, id, ct) : null;
+        return new MailedPostcard(Value(job, "id") ?? id, status, !account.Test, null, null) { Track = track };
+    }
+
+    /// <summary>
+    /// The post office's latest word on the job's one card (Intelligent Mail barcode tracking). It is extra: when
+    /// Click2Mail has nothing yet, or cannot be asked, the card's status stands as it is.
+    /// </summary>
+    private async Task<MailTrack?> TrackAsync(MailAccount account, string id, CancellationToken ct)
+    {
+        try
+        {
+            var answer = await SendAsync(HttpMethod.Get, $"jobs/{Uri.EscapeDataString(id)}/tracking?trackingType=IMB&trackingDetail=false", account, null, "the card's tracking", ct);
+            var track = ReadTracking(answer);
+            // Its shape is not written down anywhere: when nothing in it can be read, note the names of its parts (never what they hold) so it can be put right.
+            if (track is null && answer.Descendants().Any(d => !d.HasElements && d.Name.LocalName is not ("status" or "description")))
+                log?.LogWarning("Click2Mail's tracking answer for a job had nothing this site could read. Its parts: {Parts}",
+                    string.Join(", ", answer.DescendantsAndSelf().Select(d => string.Join('/', d.AncestorsAndSelf().Reverse().Select(a => a.Name.LocalName))).Distinct().Take(40)));
+            return track;
+        }
+        catch (MailException ex)
+        {
+            // Usual for a job the post office has not scanned yet. Click2Mail's own words, which name no guest.
+            log?.LogInformation("Click2Mail had no tracking for a job: {Why}", ex.Message);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The latest scan in Click2Mail's tracking answer. Each mail piece is a group of values with its barcode; the
+    /// names are matched loosely (status, statusLocation, dateTime and their like) because Click2Mail does not
+    /// publish them.
+    /// </summary>
+    public static MailTrack? ReadTracking(XElement answer)
+    {
+        static string? Leaf(XElement piece, params string[] names) =>
+            piece.Elements().Where(x => !x.HasElements && names.Contains(x.Name.LocalName, StringComparer.OrdinalIgnoreCase)).Select(x => x.Value.Trim()).FirstOrDefault(v => v.Length > 0);
+        static bool HasBarcode(XElement x) => x.Elements().Any(c => !c.HasElements && c.Name.LocalName.Contains("barcode", StringComparison.OrdinalIgnoreCase));
+        // A mail piece is told by its barcode; failing that, by a status that comes with a place or a day.
+        var all = answer.DescendantsAndSelf().ToList();
+        foreach (var needsBarcode in new[] { true, false })
+        {
+            var found = new List<(MailTrack Track, int Order)>();
+            foreach (var piece in all.Where(x => !needsBarcode || HasBarcode(x)))
+            {
+                var said = Leaf(piece, "status", "statusDescription", "trackingStatus", "event", "eventDescription", "scanEvent");
+                // A number here is Click2Mail's own answer code, not a scan.
+                if (said is null || Regex.IsMatch(said, @"^-?\d+$")) continue;
+                var where = Leaf(piece, "statusLocation", "location", "eventLocation", "scanLocation");
+                if (where is null && Leaf(piece, "city") is { } city) where = string.Join(", ", new[] { city, Leaf(piece, "state") }.Where(x => x is not null));
+                var day = MailTracking.Day(Leaf(piece, "dateTime", "statusDate", "date", "eventDate", "scanDate", "lastUpdate", "statusDateTime"));
+                if (!needsBarcode && where is null && day is null) continue;
+                if (MailTracking.Of(said, where, day) is { } track) found.Add((track, found.Count));
+            }
+            if (found.Count > 0) return found.OrderBy(f => f.Track.On ?? DateOnly.MinValue).ThenBy(f => f.Order).Last().Track;
+        }
+        return null;
     }
 
     public async Task<MailedPostcard> CancelPostcardAsync(MailAccount account, string id, CancellationToken ct = default)

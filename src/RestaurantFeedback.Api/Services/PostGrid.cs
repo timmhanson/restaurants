@@ -58,6 +58,8 @@ public record MailedPostcard(string Id, string Status, bool Live, string? Previe
 {
     /// <summary>When PostGrid last changed the order (UTC). It keeps no time for each status, so this is the nearest thing.</summary>
     public DateTime? UpdatedAt { get; init; }
+    /// <summary>What the post office last said about the card, when the mail house passes that on. Null when it has nothing yet (or the order is a test).</summary>
+    public MailTrack? Track { get; init; }
 }
 /// <summary>A letter (a printed bill): PostGrid adds a first page with the addresses, so the HTML needs no address block.</summary>
 public record MailLetterRequest(MailContact To, MailContact From, string Html, string Description, Dictionary<string, string> Metadata);
@@ -78,6 +80,55 @@ public interface IPostGridMailer
     Task<MailedPostcard> CancelPostcardAsync(string key, string id, CancellationToken ct = default);
     /// <summary>Prints and posts a letter (a monthly bill), black and white, First-Class.</summary>
     Task<MailedPostcard> CreateLetterAsync(string key, MailLetterRequest request, string idempotencyKey, CancellationToken ct = default);
+}
+
+/// <summary>
+/// The post office's latest word on a mailed card, from scans of its barcode as the mail house reports them:
+/// what happened ("Arrived at Recipient PO", "Out for delivery"), where, and the day.
+/// </summary>
+public record MailTrack(string Status, string? Place, DateOnly? On);
+
+public static class MailTracking
+{
+    /// <summary>Tidied for keeping and showing: one line, a sensible length, nothing when there is nothing to say.</summary>
+    public static MailTrack? Of(string? status, string? place, DateOnly? on)
+    {
+        static string? Line(string? s, int most)
+        {
+            var t = Regex.Replace(s ?? "", @"\s+", " ").Trim();
+            return t.Length == 0 ? null : t.Length > most ? t[..most] : t;
+        }
+        return Line(status, 80) is { } said ? new MailTrack(said, Line(place, 60), on) : null;
+    }
+
+    /// <summary>The card is not on its way to the guest any more: sent back, or sent on somewhere else.</summary>
+    public static bool Trouble(string? status) => status is not null && Regex.IsMatch(status, @"return|undeliverable|re-?rout|forward", RegexOptions.IgnoreCase);
+
+    /// <summary>The same as Trouble, for a database query (keep the two in step).</summary>
+    public static readonly System.Linq.Expressions.Expression<Func<CardSend, bool>> SendInTrouble = s => s.TrackStatus != null
+        && (EF.Functions.Like(s.TrackStatus, "%return%") || EF.Functions.Like(s.TrackStatus, "%undeliverable%") || EF.Functions.Like(s.TrackStatus, "%rerout%")
+            || EF.Functions.Like(s.TrackStatus, "%re-rout%") || EF.Functions.Like(s.TrackStatus, "%forward%"));
+
+    /// <summary>In one line, for a list or a download: "Arrived at Recipient PO (MADISON, WI) 2026-12-14".</summary>
+    public static string? Words(string? status, string? place, DateOnly? on) =>
+        string.IsNullOrWhiteSpace(status) ? null : status + (string.IsNullOrWhiteSpace(place) ? "" : $" ({place})") + (on is { } day ? $" {day:yyyy-MM-dd}" : "");
+
+    /// <summary>The day in the middle of the United States, for a mail house that gives its times in UTC.</summary>
+    public static DateOnly UsDay(DateTime utc)
+    {
+        try { return DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), TimeZoneInfo.FindSystemTimeZoneById("America/Chicago"))); }
+        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException) { return DateOnly.FromDateTime(utc); }
+    }
+
+    /// <summary>A day out of whatever a mail house wrote: "2026-12-14", "12/14/2026", with or without a time.</summary>
+    public static DateOnly? Day(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var culture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+        // A time with its zone given is turned into the American day; one without is taken as written.
+        if (Regex.IsMatch(text, @"(Z|[+-]\d\d:?\d\d)\s*$") && DateTime.TryParse(text, culture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var utc)) return UsDay(utc);
+        return DateTime.TryParse(text, culture, System.Globalization.DateTimeStyles.None, out var at) ? DateOnly.FromDateTime(at) : null;
+    }
 }
 
 public static class MailStatuses
@@ -271,8 +322,27 @@ public class PostGridMailer : IPostGridMailer
         Text(e, "sendDate"))
     {
         UpdatedAt = DateTime.TryParse(Text(e, "updatedAt"), System.Globalization.CultureInfo.InvariantCulture,
-            System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : null
+            System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : null,
+        Track = Tracking(e)
     };
+
+    /// <summary>
+    /// PostGrid passes on the post office's scans of a real card's barcode as imbStatus (entered_mail_stream,
+    /// out_for_delivery, returned_to_sender), with the day (imbDate) and the zip code it was scanned in (imbZIPCode).
+    /// </summary>
+    public static MailTrack? Tracking(JsonElement e)
+    {
+        var said = Text(e, "imbStatus") switch
+        {
+            null or "" => null,
+            "entered_mail_stream" => "Entered the mail stream",
+            "out_for_delivery" => "Out for delivery",
+            "returned_to_sender" => "Returned to sender",
+            var other => char.ToUpperInvariant(other[0]) + other[1..].Replace('_', ' ')
+        };
+        var zip = e.ValueKind == JsonValueKind.Object && e.TryGetProperty("imbZIPCode", out var z) ? (z.ValueKind == JsonValueKind.String ? z.GetString() : z.ValueKind == JsonValueKind.Number ? z.GetRawText() : null) : null;
+        return MailTracking.Of(said, string.IsNullOrWhiteSpace(zip) ? null : "ZIP " + zip.Trim(), MailTracking.Day(Text(e, "imbDate")));
+    }
 
     private static string? Text(JsonElement e, string name) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

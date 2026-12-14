@@ -243,6 +243,8 @@ export interface PrintConfig {
   mailLimitCents: number
   mailUsedCents: number
 }
+/** What the post office last said about a mailed card: what happened, where, and the day. trouble: returned, or sent on somewhere else. */
+export interface MailTrack { status: string; place?: string | null; on?: string | null; trouble: boolean }
 /** Where a mailed card is. */
 export type MailStatus = 'ready' | 'printing' | 'processed_for_delivery' | 'completed' | 'cancelled' | 'problem'
 /** One attempt to send a card, from its history. billedCents is the one price paid for a mailed attempt. */
@@ -252,13 +254,15 @@ export interface CardSend {
   mailStatus?: string | null; test: boolean; billedCents: number; error?: string | null
   /** When this attempt really went into the mail; absent until the mailing service has handed it to the post office. */
   inMailAt?: string | null
+  /** The post office's latest word on this attempt, once there is one. */
+  track?: MailTrack | null
 }
 export interface MailOutcome {
   commentId: number; ok: boolean; status?: MailStatus | null; test: boolean; alreadyMailed: boolean; error?: string | null
   /** The card was not taken because of the guest's address: correcting the address is the way forward. */
   addressProblem?: boolean
 }
-export interface MailStatusInfo { commentId: number; status?: MailStatus | null; test: boolean; hasProof: boolean; error?: string | null }
+export interface MailStatusInfo { commentId: number; status?: MailStatus | null; test: boolean; hasProof: boolean; error?: string | null; track?: MailTrack | null }
 export interface MailPreview { frontHtml: string; backHtml: string; addressAreas?: CardArea[] }
 /** "Design it for me": whether it is offered for this card, and how many of the group's free tries are used. */
 export interface CardDesignHelp { available: boolean; used: number; allowed: number }
@@ -622,6 +626,8 @@ export interface CommentSummary {
   /** The card's own identifier, carried (signed) by the QR code printed on it. */
   cardId: string
   mailStatus?: MailStatus | null
+  /** The post office's latest word on the mailed card, once there is one. */
+  track?: MailTrack | null
   mailedAt?: string | null
   mailTest?: boolean
   redeemedOn?: string | null
@@ -957,6 +963,7 @@ export interface MailHistoryRow {
   id: number; commentId: number; number: number; at: string; groupId: number; group: string; restaurantId: number; restaurant: string; guest: string; offer?: string | null; removed: boolean
   sentBy?: string | null; service: string; platform: string; status: MailStatus | 'refused'; test: boolean; resend: boolean; inMailAt?: string | null; statusCheckedAt?: string | null
   reference?: string | null; address?: string | null; error?: string | null; billedCents: number
+  track?: MailTrack | null
 }
 export interface MailHistoryPage {
   total: number; page: number; pageSize: number; items: MailHistoryRow[]

@@ -328,7 +328,7 @@ export default function PrintCenterPage() {
                     <td>
                       {c.sentAt ? <Badge kind="ok">Sent</Badge> : <Badge kind="danger">Not sent</Badge>}{' '}
                       {c.printCount > 0 && <Badge kind="neutral">printed {c.printCount}×</Badge>}{' '}
-                      {c.mailStatus && c.mailStatus !== 'cancelled' && <MailStatusBadge status={c.mailStatus} test={c.mailTest} />}
+                      {c.mailStatus && c.mailStatus !== 'cancelled' && <MailStatusBadge status={c.mailStatus} test={c.mailTest} track={c.track} />}
                     </td>
                   </tr>
                 ))}

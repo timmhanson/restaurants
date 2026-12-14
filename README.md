@@ -33,6 +33,14 @@ Three separate things happen to a guest's comment, and each is recorded by itsel
   mailing service handed it to the post office (its status reaches `processed_for_delivery`). The mailing service
   keeps no time for that, so the site notes when it last changed the order, or when the site first saw the
   status (it asks every half hour and whenever Follow Up opens). Noted once and never moved; never for a test order.
+- **What the post office says** (`TrackStatus`, `TrackPlace`, `TrackOn`, on the card and on each `CardSend`): once a
+  real card is in the mail, the post office scans its barcode on the way, and the mailing service passes the
+  latest scan on: what happened ("Arrived at Recipient PO", "Out for delivery"), where, and the day. The site keeps
+  it beside its own status and shows it wherever the status shows ("USPS: …"): Sent Postcards, Follow Up, the
+  card's send history, the comments download and Mailing History. A card the post office **returned or sent on
+  elsewhere** (`MailTracking.Trouble`) shows in red, and the System Administrator's Overview counts them for the
+  last 60 days. Never for a test order; a card sent again starts over. A card in the mail is asked about for 45 days
+  after it was sent (`MailStatusRefresher.DaysTracked`).
 
 The migration `SentIsNotReplied` carried over what had already been done: every card that had gone became "sent"
 by its latest send, cards the site itself had marked as replied went back to waiting for a person's reply, and the
@@ -451,7 +459,15 @@ change is confirmed in a dialog that says what it means, and it is audited (`Mai
   (`MailingHistoryExported`, audited with the filters and the number of rows, never the guests), and **Check
   statuses now** asks the companies at once rather than waiting for the half-hourly round
   (`MailingStatusesChecked`). A card whose comment was later removed stays in it, marked. Cards a restaurant
-  printed itself are not mailing by the site and are left out.
+  printed itself are not mailing by the site and are left out. Each row also shows what the post office last said
+  about the card (**USPS tracking**: the scan, the place and the day), which the list can be narrowed by (scanned,
+  in the mail with no scan yet, returned or re-routed) and the download carries in three columns.
+- Each company passes the post office's scans on its own way, and all of them end up as one `MailTrack`
+  (`MailedPostcard.Track`): PostGrid as `imbStatus`, `imbDate` and `imbZIPCode` on the order; Lob as the latest of
+  the order's `tracking_events`; Click2Mail from `GET jobs/{id}/tracking?trackingType=IMB`, asked only once a real
+  job is mailed. Click2Mail does not publish what that answer looks like, so `Click2MailMailer.ReadTracking` reads it
+  by what its parts are called, and when it finds nothing it can read it logs the names of the parts (never what
+  they hold) so the reader can be put right.
 - Click2Mail has no idempotency key, so each job carries ours as its `appSignature` and is looked for before a
   new one is made; a job that was made but never ordered (no credit) is ordered, not made twice. It is paid from
   the account's prepaid credit or by invoice, chosen with the account: its other ways need a card number sent

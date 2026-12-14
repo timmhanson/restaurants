@@ -9,7 +9,7 @@ import { FollowUpBadge, followUpDue } from '../components/FollowUp'
 import SendAgainModal from '../components/SendAgainModal'
 import Stat from '../components/Stat'
 import { Alert, Badge, Spinner, fmtDate, fmtDay, today } from '../components/ui'
-import { MAIL_STATUS, MailStatusBadge } from './MailCardsPage'
+import { MAIL_STATUS, MailStatusBadge, TrackLine, trackWords } from './MailCardsPage'
 
 /** How many cards are fetched at a time, and the most the page loads. */
 const PAGE = 500
@@ -143,11 +143,12 @@ export default function FollowUpPage() {
     {
       key: 'inMail', label: 'In the mail', value: (c) => c.inMailAt ?? null,
       render: (c) => (c.inMailAt
-        ? <span title="The day the mailing service handed the card to the post office">{fmtDay(c.inMailAt)}<div className="muted small">{MAIL_STATUS[c.mailStatus as MailStatus]?.label ?? ''}</div></span>
-        : mailedForYou(c) ? <MailStatusBadge status={c.mailStatus as MailStatus} test={c.mailTest} />
+        ? <span title="The day the mailing service handed the card to the post office">{fmtDay(c.inMailAt)}{c.track ? <TrackLine track={c.track} /> : <div className="muted small">{MAIL_STATUS[c.mailStatus as MailStatus]?.label ?? ''}</div>}</span>
+        : mailedForYou(c) ? <MailStatusBadge status={c.mailStatus as MailStatus} test={c.mailTest} track={c.track} />
           : <span className="muted" title="Only cards printed and mailed for you are tracked into the mail">—</span>),
     },
     { key: 'status', label: 'Mailing status', value: (c) => (c.mailStatus ? `${MAIL_STATUS[c.mailStatus as MailStatus]?.label ?? c.mailStatus}${c.mailTest ? ' (test order)' : ''}` : null), csvOnly: true },
+    { key: 'usps', label: 'USPS tracking', value: (c) => (mailedForYou(c) ? trackWords(c.track) : null), csvOnly: true },
     {
       key: 'call', label: 'Follow-up call', value: (c) => c.followedUpOn ?? c.followUpDueOn ?? null,
       render: (c) => (c.followedUpOn ? <>Done {fmtDate(c.followedUpOn)}<div className="muted small">{c.followedUpByName}</div></>
@@ -176,7 +177,7 @@ export default function FollowUpPage() {
       <div className="page-head"><h1>Follow up</h1></div>
       <p className="muted">
         Who still needs something from you. A guest is finished with when someone has <strong>replied</strong> to them, their coupon card has been <strong>sent</strong>, and
-        someone has checked it arrived. Sending a card does not count as replying. Cards printed and mailed for you show the day they really went into the mail; that is
+        someone has checked it arrived. Sending a card does not count as replying. Cards printed and mailed for you show the day they really went into the mail and what the post office (USPS) last said about them; that is
         checked with the mailing service each time this page opens. Click a column’s heading to sort by it.
       </p>
       {error && <Alert kind="error" onClose={() => setError(null)}>{error}</Alert>}

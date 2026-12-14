@@ -87,6 +87,14 @@ export function AfterSendBadges({ c }: { c: CommentSummary }) {
       ) : c.sentAt ? (
         <Badge kind="neutral" title={`Printed here and sent ${fmtDay(c.sentAt)}${c.sentByName ? ` by ${c.sentByName}` : ''}`}>Card sent {fmtDay(c.sentAt)}</Badge>
       ) : null}
+      {c.track && c.mailStatus && c.mailStatus !== 'cancelled' && !c.mailTest && (
+        <Badge
+          kind={c.track.trouble ? 'danger' : 'neutral'}
+          title={`${c.track.trouble ? 'The post office did not deliver this card where it was addressed' : 'The latest scan of the card by the post office'}${c.track.place ? `: ${c.track.place}` : ''}${c.track.on ? `, ${fmtDate(c.track.on)}` : ''}`}
+        >
+          USPS: {c.track.status}
+        </Badge>
+      )}
       {c.redeemedOn && <Badge kind="accent" title={`Redeemed ${fmtDate(c.redeemedOn)} (recorded by ${c.redeemedByName ?? 'someone'})`}>Redeemed</Badge>}
       {c.followedUpOn && <Badge kind="ok" title={`Followed up ${fmtDate(c.followedUpOn)} by ${c.followedUpByName ?? 'someone'}`}>Followed up</Badge>}
       {followUpDue(c) && <Badge kind="warn" title={`Due since ${fmtDate(c.followUpDueOn)}`}>Follow-up due</Badge>}
@@ -235,6 +243,12 @@ export default function FollowUpPanel({ comment, onChanged, startWith }: { comme
                 ? comment.mailTest ? ' · a test order: not printed or mailed'
                   : comment.inMailAt ? ` · in the mail since ${fmtDateTime(comment.inMailAt)}` : ' · being printed and mailed for you, not in the mail yet'
                 : ' · printed here'}
+              {comment.track && comment.mailStatus && comment.mailStatus !== 'cancelled' && !comment.mailTest && (
+                <div style={comment.track.trouble ? { color: 'var(--danger)' } : undefined}>
+                  The post office last said: {[comment.track.status, comment.track.place, comment.track.on ? fmtDate(comment.track.on) : null].filter(Boolean).join(', ')}
+                  {comment.track.trouble && '. The guest did not get the card where it was addressed.'}
+                </div>
+              )}
             </div>
           ) : (
             <div className="muted">The coupon card has not been sent yet.</div>

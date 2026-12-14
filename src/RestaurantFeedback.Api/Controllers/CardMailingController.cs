@@ -246,6 +246,8 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
                 c.MailProvider = house.Name;
                 c.MailId = sent.Id;
                 c.MailStatus = sent.Status;
+                // A card sent again starts over with the post office.
+                (c.TrackStatus, c.TrackPlace, c.TrackOn) = (null, null, null);
                 c.MailTest = test || !sent.Live;
                 c.MailedAt = now;
                 c.MailedByName = me.DisplayName;
@@ -322,9 +324,10 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
             try
             {
                 var now = await mailer.GetPostcardAsync(account, c.MailId!, ct);
-                c.MailStatus = now.Status;
+                SendHistory.Note(c, now);
                 await history.SyncStatusAsync(c, ct, now.UpdatedAt);
-                results.Add(new(c.Id, now.Status, c.MailTest, !string.IsNullOrWhiteSpace(now.PreviewUrl), null));
+                results.Add(new(c.Id, now.Status, c.MailTest, !string.IsNullOrWhiteSpace(now.PreviewUrl), null)
+                    { Track = now.Status == MailStatuses.Cancelled ? null : MailTrackDto.From(c.TrackStatus, c.TrackPlace, c.TrackOn) });
             }
             catch (MailException ex)
             {

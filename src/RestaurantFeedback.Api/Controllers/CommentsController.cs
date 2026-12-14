@@ -325,7 +325,7 @@ public class CommentsController(AppDbContext db, AuditService audit, IGroupSetti
         if (c is null || !me.CanAccessRestaurant(c.RestaurantId)) return NotFound();
         return (await db.CardSends.AsNoTracking().Where(s => s.CommentId == id).OrderBy(s => s.Number).ThenBy(s => s.Id).ToListAsync(ct))
             .Select(s => new CardSendDto(s.Number, DateTime.SpecifyKind(s.At, DateTimeKind.Utc), s.ByName, s.Method, s.Outcome, s.Resend, s.StreetAddress, s.City, s.State, s.Zip, s.AddressStatus,
-                s.MailStatus, s.Test, s.CostCents + s.FeeCents, s.Error) { InMailAt = s.InMailAt is { } m ? DateTime.SpecifyKind(m, DateTimeKind.Utc) : null }).ToList();
+                s.MailStatus, s.Test, s.CostCents + s.FeeCents, s.Error) { InMailAt = s.InMailAt is { } m ? DateTime.SpecifyKind(m, DateTimeKind.Utc) : null, Track = MailTrackDto.From(s.TrackStatus, s.TrackPlace, s.TrackOn) }).ToList();
     }
 
     [HttpPost("{id:int}/responded")]
@@ -383,13 +383,14 @@ public class CommentsController(AppDbContext db, AuditService audit, IGroupSetti
             c.PrintedAt, c.PrintedByName, c.PrintCount, c.PrintFeeCents, c.PrintFeeAt,
             c.PostageCents, c.PostageTest, c.PostageTrackingCode, c.PostagePurchasedAt, c.PostageByName,
             MailedForYou = c.MailId is not null, MailReference = c.MailId, c.MailStatus, c.MailedAt, c.MailedByName, MailTestOrder = c.MailTest,
+            PostOfficeLastSaid = MailTracking.Words(c.TrackStatus, c.TrackPlace, c.TrackOn),
             MailBilledCents = c.MailId is null ? (int?)null : (c.MailEstimateCents ?? 0) + (c.MailFeeCents ?? 0), TimesSentToBeMailed = c.MailAttempts,
             c.RedeemedOn, c.RedeemedAt, c.RedeemedByName, c.FollowedUpOn, c.FollowedUpAt, c.FollowedUpByName,
             History = history.Select(a => new { At = a.CreatedAt, By = a.CreatedByName, Kind = a.Kind.ToString(), a.Method, a.ContactedOn, a.Text }),
             Sends = sends.Select(s => new
             {
                 s.Number, s.At, By = s.ByName, s.Method, s.Outcome, SentAgain = s.Resend, s.StreetAddress, s.City, s.State, s.Zip, s.AddressStatus,
-                MailReference = s.MailId, s.MailStatus, InTheMailAt = s.InMailAt, TestOrder = s.Test, BilledCents = s.CostCents + s.FeeCents, s.Error
+                MailReference = s.MailId, s.MailStatus, InTheMailAt = s.InMailAt, PostOfficeLastSaid = MailTracking.Words(s.TrackStatus, s.TrackPlace, s.TrackOn), TestOrder = s.Test, BilledCents = s.CostCents + s.FeeCents, s.Error
             })
         };
         c.IsDeleted = true; c.UpdatedAt = DateTime.UtcNow; c.UpdatedByUserId = me.Id;
@@ -430,7 +431,7 @@ public class CommentsController(AppDbContext db, AuditService audit, IGroupSetti
                 Csv(c.AuthorizedBy), c.Responded ? "Yes" : "No", Csv(c.ReplyMethod), c.RepliedOn?.ToString("yyyy-MM-dd") ?? "",
                 c.RespondedAt?.ToString("u") ?? "", Csv(c.RespondedByName), c.SentAt?.ToString("u") ?? "", Csv(c.SentByName), c.InMailAt?.ToString("u") ?? "", c.PrintedAt?.ToString("u") ?? "",
                 c.PostageCents is int cents ? $"{(c.PostageTest ? "test " : "")}{cents / 100m:0.00}" : "",
-                c.MailId is null ? "" : $"{c.MailedAt:yyyy-MM-dd} {(c.MailTest ? "test order" : c.MailStatus)}", c.FollowedUpOn?.ToString("yyyy-MM-dd") ?? "", Csv(c.FollowedUpByName),
+                c.MailId is null ? "" : Csv($"{c.MailedAt:yyyy-MM-dd} {(c.MailTest ? "test order" : c.MailStatus)}" + (MailTracking.Words(c.TrackStatus, c.TrackPlace, c.TrackOn) is { } usps ? $"; USPS: {MailStatuses.ForClients(usps)}" : "")), c.FollowedUpOn?.ToString("yyyy-MM-dd") ?? "", Csv(c.FollowedUpByName),
                 c.RedeemedOn?.ToString("yyyy-MM-dd") ?? "", Csv(c.RedeemedByName), Csv(c.Notes), Csv(history.GetValueOrDefault(c.Id)),
                 counts.GetValueOrDefault(c.GuestKey, 1).ToString(), Csv(c.CreatedByName), c.CreatedAt.ToString("u")
             }));

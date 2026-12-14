@@ -507,6 +507,15 @@ namespace RestaurantFeedback.Api.Data.Migrations
                     b.Property<bool>("Test")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateOnly?>("TrackOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TrackPlace")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TrackStatus")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Zip")
                         .HasColumnType("TEXT");
 
@@ -1076,6 +1085,15 @@ namespace RestaurantFeedback.Api.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("StreetAddress")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("TrackOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TrackPlace")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TrackStatus")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("UpdatedAt")

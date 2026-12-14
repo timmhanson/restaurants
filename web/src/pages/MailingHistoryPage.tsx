@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { api, downloadBlob, qs } from '../api/client'
 import type { MailHistoryPage, MailHistoryRow, SystemCatalog } from '../api/types'
 import { Alert, Badge, Empty, Spinner, fmtDateTime, today } from '../components/ui'
+import { TrackLine, trackWords } from './MailCardsPage'
 
 type Kind = 'neutral' | 'warn' | 'danger' | 'ok' | 'accent'
 
@@ -23,7 +24,7 @@ const PLATFORMS = [
   { value: 'lob', label: 'Lob' },
   { value: 'click2mail', label: 'Click2Mail' },
 ]
-const FILTERS = ['from', 'to', 'groupId', 'restaurantId', 'service', 'status', 'kind', 'search', 'page'] as const
+const FILTERS = ['from', 'to', 'groupId', 'restaurantId', 'service', 'status', 'tracking', 'kind', 'search', 'page'] as const
 const money = (cents: number) => `$${(cents / 100).toFixed(2)}`
 
 /**
@@ -162,6 +163,15 @@ export default function MailingHistoryPage() {
           </select>
         </label>
         <label className="field">
+          <span className="field-label">USPS tracking</span>
+          <select value={f.tracking} onChange={(e) => set({ tracking: e.target.value })}>
+            <option value="">Any</option>
+            <option value="any">USPS has scanned it</option>
+            <option value="none">In the mail, no scan yet</option>
+            <option value="trouble">Returned or re-routed</option>
+          </select>
+        </label>
+        <label className="field">
           <span className="field-label">Orders</span>
           <select value={f.kind} onChange={(e) => set({ kind: e.target.value })}>
             <option value="">Real and test</option>
@@ -260,6 +270,7 @@ function HistoryRow({ r, open, onToggle }: { r: MailHistoryRow; open: boolean; o
           <Badge kind={s.kind}>{s.label}</Badge>
           {r.test && <> <Badge kind="warn" title="A test order: not printed, mailed or charged">test order</Badge></>}
           {r.resend && <> <Badge kind="neutral" title="This card had been sent before">sent again</Badge></>}
+          <TrackLine track={r.track} />
         </td>
         <td>{r.platform}</td>
       </tr>
@@ -277,6 +288,12 @@ function HistoryRow({ r, open, onToggle }: { r: MailHistoryRow; open: boolean; o
               <dd>{r.address ?? '—'}</dd>
               <dt>In the mail</dt>
               <dd>{r.inMailAt ? fmtDateTime(r.inMailAt) : r.test ? 'A test order is never mailed' : 'Not yet'}</dd>
+              <dt>USPS tracking</dt>
+              <dd style={r.track?.trouble ? { color: 'var(--danger)' } : undefined}>
+                {r.track
+                  ? `${trackWords(r.track)}${r.track.trouble ? '. The guest did not get the card where it was addressed.' : ''}`
+                  : r.test ? 'A test order is never mailed' : r.inMailAt ? 'No scan by the post office yet' : 'Not in the mail yet'}
+              </dd>
               <dt>Status checked</dt>
               <dd>{r.statusCheckedAt ? fmtDateTime(r.statusCheckedAt) : 'Not yet'}</dd>
               <dt>{r.platform} reference</dt>

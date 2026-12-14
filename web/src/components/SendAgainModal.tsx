@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { api } from '../api/client'
 import type { CardSend, CommentSummary, MailStatus } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
-import { MAIL_STATUS } from '../pages/MailCardsPage'
+import { MAIL_STATUS, TrackLine } from '../pages/MailCardsPage'
 import AddressCheckNote from './AddressCheckNote'
 import AddressSuggestInput from './AddressSuggestInput'
 import { Alert, Badge, Field, Modal, Spinner, fmtDateTime } from './ui'
@@ -22,6 +22,7 @@ function Result({ s }: { s: CardSend }) {
       <>
         <Badge kind={status?.kind ?? 'ok'}>{status?.label ?? s.mailStatus ?? 'sent'}</Badge>{s.test && <> <Badge kind="warn">test order</Badge></>}
         {s.inMailAt && <div className="muted small">in the mail since {fmtDateTime(s.inMailAt)}</div>}
+        <TrackLine track={s.track} />
       </>
     )
   }

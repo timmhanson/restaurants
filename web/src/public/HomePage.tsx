@@ -194,7 +194,7 @@ export default function HomePage() {
                 <h3>Mailed for you</h3>
                 <div className="amt">{mailed}<small>a card</small></div>
                 <p className="say">Printed on both sides, addressed, stamped and posted.</p>
-                <ul className="mk-ticks"><li>Postage included</li><li>Your own design</li><li>Tracked to the day it is mailed</li></ul>
+                <ul className="mk-ticks"><li>Postage included</li><li>Your own design</li><li>Tracked through the mail with USPS scans</li></ul>
                 <Link to="/prices" className="mk-btn mk-btn-blue">See all prices</Link>
               </div>
               <div className="mk-price">

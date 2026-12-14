@@ -33,7 +33,7 @@ public static class Attention
     {
         var link = a.Link ?? "";
         if (link.StartsWith("/people?role=SuperAdmin", StringComparison.OrdinalIgnoreCase)) return System;
-        return link.StartsWith("/groups") || link.StartsWith("/reports") || link.StartsWith("/all-restaurants") || link.StartsWith("/people") || link.StartsWith("/system-billing")
+        return link.StartsWith("/groups") || link.StartsWith("/reports") || link.StartsWith("/all-restaurants") || link.StartsWith("/people") || link.StartsWith("/system-billing") || link.StartsWith("/mailing-history")
             ? Restaurants : System;
     }
 

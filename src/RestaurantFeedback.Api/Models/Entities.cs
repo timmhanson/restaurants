@@ -292,6 +292,13 @@ public class GuestComment
     public string? MailStatus { get; set; }
     public DateTime? MailedAt { get; set; }
     public string? MailedByName { get; set; }
+    /// <summary>
+    /// What the post office last said about the card once it was in the mail ("Arrived at Recipient PO"), where, and
+    /// the day: from scans of its barcode, as the mail house passes them on (see MailTrack). Null until there is one.
+    /// </summary>
+    public string? TrackStatus { get; set; }
+    public string? TrackPlace { get; set; }
+    public DateOnly? TrackOn { get; set; }
     /// <summary>Sent with the mail house's test key: nothing is printed, mailed or charged.</summary>
     public bool MailTest { get; set; }
     /// <summary>What the mail house was expected to charge the site for this card when it was sent (it does not report its price per card).</summary>
@@ -522,6 +529,10 @@ public class CardSend
     public DateTime? StatusCheckedAt { get; set; }
     /// <summary>When this attempt really went into the mail (the mailing service handed it to the post office).</summary>
     public DateTime? InMailAt { get; set; }
+    /// <summary>What the post office last said about this attempt, where, and the day (see GuestComment.TrackStatus).</summary>
+    public string? TrackStatus { get; set; }
+    public string? TrackPlace { get; set; }
+    public DateOnly? TrackOn { get; set; }
     public bool Test { get; set; }
     /// <summary>Which mail house this attempt went to (see MailServices). Null on attempts from before there was a choice (PostGrid), and for cards printed here.</summary>
     public string? MailService { get; set; }

@@ -46,6 +46,23 @@ public class SendHistory(AppDbContext db)
         db.CardSends.AnyAsync(s => s.CommentId == commentId && s.Outcome == SendOutcomes.Sent, ct);
 
     /// <summary>
+    /// Puts what the mailing service just said on the card: its status, and the post office's latest word when it
+    /// passed one on. Nothing the post office said earlier is wiped when it has nothing new, and a test order has no
+    /// tracking. Returns whether anything changed. Follow it with SyncStatusAsync so the history keeps in step.
+    /// </summary>
+    public static bool Note(GuestComment c, MailedPostcard now)
+    {
+        var changed = c.MailStatus != now.Status;
+        c.MailStatus = now.Status;
+        if (now.Track is { } t && !c.MailTest && (t.Status != c.TrackStatus || t.Place != c.TrackPlace || t.On != c.TrackOn))
+        {
+            (c.TrackStatus, c.TrackPlace, c.TrackOn) = (t.Status, t.Place, t.On);
+            changed = true;
+        }
+        return changed;
+    }
+
+    /// <summary>
     /// Brings the history row of a mailed card in line with the card's latest status from the mailing service, and
     /// notes when the card really went into the mail: the first time the mailing service says it has handed the
     /// card to the post office. The mailing service keeps no time for that, so it is the time it last changed the
@@ -67,6 +84,7 @@ public class SendHistory(AppDbContext db)
         foreach (var s in rows)
         {
             s.MailStatus = c.MailStatus;
+            (s.TrackStatus, s.TrackPlace, s.TrackOn) = (c.TrackStatus, c.TrackPlace, c.TrackOn);
             s.StatusCheckedAt = now;
             if (c.MailStatus == MailStatuses.Cancelled) s.Outcome = SendOutcomes.Cancelled;
             if (MailStatuses.InTheMail(c.MailStatus)) s.InMailAt ??= c.InMailAt;
@@ -82,6 +100,7 @@ public class SendHistory(AppDbContext db)
         var last = await db.CardSends.Where(s => s.CommentId == c.Id && s.Outcome == SendOutcomes.Sent && s.MailId != except)
             .OrderByDescending(s => s.Number).ThenByDescending(s => s.Id).FirstOrDefaultAsync(ct);
         (c.SentAt, c.SentByName, c.InMailAt) = (last?.At, last?.ByName, last?.InMailAt);
+        (c.TrackStatus, c.TrackPlace, c.TrackOn) = (last?.TrackStatus, last?.TrackPlace, last?.TrackOn);
     }
 }
 
@@ -94,13 +113,20 @@ public class MailStatusRefresher(AppDbContext db, SiteMailing site, ICardMailer 
 {
     /// <summary>Statuses that will not change again.</summary>
     public static bool IsFinal(string? status) => status is "completed" or MailStatuses.Cancelled;
+    /// <summary>How long after it was sent a card in the mail is still asked about: the post office has nothing more to say after that.</summary>
+    public const int DaysTracked = 45;
 
     /// <param name="restaurantIds">Only these restaurants' cards; null for every restaurant.</param>
     /// <returns>How many cards' statuses changed.</returns>
     public async Task<int> RefreshAsync(IReadOnlyCollection<int>? restaurantIds, int most = 200, CancellationToken ct = default)
     {
         // Cards the mailing service has not finished with, and finished ones whose day in the mail is not known yet.
-        var q = db.Comments.Where(c => c.MailId != null && c.MailStatus != MailStatuses.Cancelled && (c.MailStatus != "completed" || (c.InMailAt == null && !c.MailTest)));
+        // A real card in the mail is asked about for some weeks, for what the post office says of it: also once it is
+        // called "completed", unless that word itself means the post office delivered it (Lob's does).
+        var since = DateTime.UtcNow.AddDays(-DaysTracked);
+        var q = db.Comments.Where(c => c.MailId != null && c.MailStatus != MailStatuses.Cancelled
+            && (c.MailStatus != "completed" || (!c.MailTest && (c.InMailAt == null || (c.MailedAt >= since && c.MailProvider != "Lob"))))
+            && (c.MailStatus != "processed_for_delivery" || c.InMailAt == null || c.MailedAt == null || c.MailedAt >= since));
         if (restaurantIds is not null) q = q.Where(c => restaurantIds.Contains(c.RestaurantId));
         var cards = await q.OrderBy(c => c.MailedAt).Take(most).ToListAsync(ct);
         var changed = 0;
@@ -114,8 +140,7 @@ public class MailStatusRefresher(AppDbContext db, SiteMailing site, ICardMailer 
                 var now = await mailer.GetPostcardAsync(account, c.MailId!, ct);
                 cache.Set($"mail-status:{c.Id}", true, TimeSpan.FromMinutes(10));
                 var dayMissing = MailStatuses.InTheMail(now.Status) && !c.MailTest && c.InMailAt is null;
-                if (now.Status == c.MailStatus && !dayMissing) continue;
-                c.MailStatus = now.Status;
+                if (!SendHistory.Note(c, now) && !dayMissing) continue;
                 await history.SyncStatusAsync(c, ct, now.UpdatedAt);
                 changed++;
             }
