@@ -62,7 +62,7 @@ export default function GroupsPage() {
       ) : (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Group</th><th>Investment Group administrators</th><th>Restaurant owners</th><th className="num">Restaurants</th><th className="num">Users</th><th className="num">Cards</th><th>Created</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>Group</th><th style={{ whiteSpace: 'normal' }}>Investment Group administrators</th><th style={{ whiteSpace: 'normal' }}>Restaurant owners</th><th className="num">Restaurants</th><th className="num">Users</th><th className="num">Cards</th><th>Created</th><th>Status</th><th></th></tr></thead>
             <tbody>
               {list.map((g) => (
                 <tr key={g.id} className={g.isActive ? '' : 'inactive'}>
@@ -75,7 +75,7 @@ export default function GroupsPage() {
                   <td>{fmtDate(g.createdAt)}</td>
                   <td>{g.isActive ? <Badge kind="ok">Active</Badge> : <Badge kind="neutral">Inactive</Badge>}</td>
                   <td>
-                    <div className="row-actions" style={{ flexWrap: 'nowrap' }}>
+                    <div className="row-actions" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, max-content)' }}>
                       <button type="button" className="btn btn-sm" style={{ whiteSpace: 'nowrap' }} aria-expanded={showPeople === g.id} onClick={() => setShowPeople(showPeople === g.id ? null : g.id)}>
                         {showPeople === g.id ? 'Hide users' : 'Users'}
                       </button>
