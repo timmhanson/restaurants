@@ -538,6 +538,7 @@ public class MailHouseTests(ApiFactory factory)
         // What is kept is one tidy line, and what a group reads never names a company.
         Assert.Equal(new MailTrack("In Transit", "ZIP 60290", null), MailTracking.Of("  In\n Transit ", " ZIP 60290 ", null));
         Assert.Null(MailTracking.Of("  ", "MADISON, WI", new DateOnly(2026, 12, 14)));
+        Assert.Equal("POSEN, IL, 60469", MailTracking.Of("USPS Indicated Delivered", "POSEN,IL,60469", null)!.Place);
         Assert.Equal(80, MailTracking.Of(new string('x', 500), null, null)!.Status.Length);
         Assert.Equal(new MailTrackDto("Returned to the mailing service", "The mailing service's plant", new DateOnly(2026, 12, 14), true), MailTrackDto.From("Returned to Lob", "Click2Mail's plant", new DateOnly(2026, 12, 14)));
         Assert.Null(MailTrackDto.From(null, "MADISON, WI", null));

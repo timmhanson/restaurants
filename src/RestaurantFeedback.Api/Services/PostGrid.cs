@@ -98,7 +98,8 @@ public static class MailTracking
             var t = Regex.Replace(s ?? "", @"\s+", " ").Trim();
             return t.Length == 0 ? null : t.Length > most ? t[..most] : t;
         }
-        return Line(status, 80) is { } said ? new MailTrack(said, Line(place, 60), on) : null;
+        // "POSEN,IL,60469" reads better with its spaces.
+        return Line(status, 80) is { } said ? new MailTrack(said, Line(place is null ? null : Regex.Replace(place, @"\s*,\s*", ", "), 60), on) : null;
     }
 
     /// <summary>The card is not on its way to the guest any more: sent back, or sent on somewhere else.</summary>

@@ -22,6 +22,9 @@ export const MAIL_STATUS: Record<MailStatus, { label: string; kind: 'neutral' | 
   problem: { label: 'held up', kind: 'danger' },
 }
 
+/** "USPS: Arrived at Recipient PO"; a scan that names USPS itself ("USPS Indicated Delivered") is left as it is. */
+export const uspsSays = (status: string) => (/^USPS\b/i.test(status) ? status : `USPS: ${status}`)
+
 /** What the post office last said, in one line: "Arrived at Recipient PO, MADISON, WI, Dec 14, 2026". */
 export const trackWords = (t?: MailTrack | null) => (t ? [t.status, t.place, t.on ? fmtDate(t.on) : null].filter(Boolean).join(', ') : null)
 
@@ -35,8 +38,7 @@ export function TrackLine({ track }: { track?: MailTrack | null }) {
       style={track.trouble ? { color: 'var(--danger)' } : undefined}
       title={track.trouble ? 'The post office did not deliver this card where it was addressed' : 'The latest scan of the card by the post office'}
     >
-      <span className={track.trouble ? undefined : 'muted'}>USPS: </span>
-      {track.status}
+      {uspsSays(track.status)}
       {where && <span className={track.trouble ? undefined : 'muted'}> · {where}</span>}
     </div>
   )

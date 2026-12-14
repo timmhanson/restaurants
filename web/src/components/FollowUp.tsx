@@ -92,7 +92,7 @@ export function AfterSendBadges({ c }: { c: CommentSummary }) {
           kind={c.track.trouble ? 'danger' : 'neutral'}
           title={`${c.track.trouble ? 'The post office did not deliver this card where it was addressed' : 'The latest scan of the card by the post office'}${c.track.place ? `: ${c.track.place}` : ''}${c.track.on ? `, ${fmtDate(c.track.on)}` : ''}`}
         >
-          USPS: {c.track.status}
+          {/^USPS\b/i.test(c.track.status) ? c.track.status : `USPS: ${c.track.status}`}
         </Badge>
       )}
       {c.redeemedOn && <Badge kind="accent" title={`Redeemed ${fmtDate(c.redeemedOn)} (recorded by ${c.redeemedByName ?? 'someone'})`}>Redeemed</Badge>}
