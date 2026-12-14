@@ -63,7 +63,7 @@ export default function ConnectedSystemsPage() {
       <h2 className="section-head">Email</h2>
       <div className="panel">
         <h2>Email service</h2>
-        <p className="muted">Sends the 6-digit codes people need to change their own password. It is set up in Azure, not here.</p>
+        <p className="muted">Sends the 6-digit codes for a forgotten password and for a new sign-up, and the bills. Changing a password while signed in does not need it. It is set up in Azure, not here.</p>
         {status && (
           <p style={{ margin: 0 }}>
             {status.emailConfigured ? <Badge kind="ok">working service</Badge> : <Badge kind="danger">not set up</Badge>} {status.email}.{' '}

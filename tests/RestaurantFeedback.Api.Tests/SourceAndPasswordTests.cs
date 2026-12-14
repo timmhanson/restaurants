@@ -154,9 +154,9 @@ public class SourceAndPasswordTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task An_account_with_no_email_is_never_trapped_on_the_password_page()
+    public async Task An_account_with_no_email_can_choose_its_new_password_too()
     {
-        // The forced change needs an emailed code, so without an email it must not be required.
+        // The forced change asks for the password they were given and a new one, so it never needs an email address.
         var owner = await factory.LoginAsync(ApiFactory.OwnerUser, ApiFactory.OwnerPassword);
         var rid = (await owner.GetFromJsonAsync<List<RestaurantDto>>("/api/restaurants"))!.First().Id;
         var created = await owner.PostAsJsonAsync("/api/users", new UserRequest
@@ -164,28 +164,18 @@ public class SourceAndPasswordTests(ApiFactory factory)
             Username = "noemail-mgr", DisplayName = "No Email Manager", Password = "MgrPass!1", Role = "Manager", RestaurantIds = [rid]
         });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var user = (await created.Content.ReadFromJsonAsync<UserDto>())!;
-        Assert.False(user.MustChangePassword);
-        var login = await (await factory.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest("noemail-mgr", "MgrPass!1")))
-            .Content.ReadFromJsonAsync<LoginResponse>();
-        Assert.False(login!.MustChangePassword);
+        Assert.True((await created.Content.ReadFromJsonAsync<UserDto>())!.MustChangePassword);
+        var client = factory.CreateClient();
+        var login = (await (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("noemail-mgr", "MgrPass!1"))).Content.ReadFromJsonAsync<LoginResponse>())!;
+        Assert.True(login.MustChangePassword);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", login.Token);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/comments?restaurantId={rid}")).StatusCode);
 
-        // Giving them an email and resetting the password requires the change again...
-        Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"/api/users/{user.Id}", new UserRequest
-        {
-            Username = "noemail-mgr", DisplayName = "No Email Manager", Email = "noemail@test.local", Password = "MgrPass!2", Role = "Manager", RestaurantIds = [rid]
-        })).StatusCode);
-        login = await (await factory.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest("noemail-mgr", "MgrPass!2")))
-            .Content.ReadFromJsonAsync<LoginResponse>();
-        Assert.True(login!.MustChangePassword);
-
-        // ...and taking the email away again releases them at the next sign-in instead of locking them out.
-        Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"/api/users/{user.Id}", new UserRequest
-        {
-            Username = "noemail-mgr", DisplayName = "No Email Manager", Role = "Manager", RestaurantIds = [rid]
-        })).StatusCode);
-        login = await (await factory.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest("noemail-mgr", "MgrPass!2")))
-            .Content.ReadFromJsonAsync<LoginResponse>();
-        Assert.False(login!.MustChangePassword);
+        var changed = await factory.ChangePasswordAsync(client, "MgrPass!1", "MgrPass!2");
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        var fresh = (await changed.Content.ReadFromJsonAsync<LoginResponse>())!;
+        Assert.False(fresh.MustChangePassword);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", fresh.Token);
+        Assert.NotEqual(HttpStatusCode.Forbidden, (await client.GetAsync("/api/restaurants")).StatusCode);
     }
 }

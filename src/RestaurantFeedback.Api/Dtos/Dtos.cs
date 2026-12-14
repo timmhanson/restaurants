@@ -6,8 +6,7 @@ namespace RestaurantFeedback.Api.Dtos;
 
 public record LoginRequest([Required] string Username, [Required] string Password);
 public record LoginResponse(string Token, DateTime ExpiresAt, UserDto User, bool MustChangePassword);
-public record ChangePasswordRequest([Required] string CurrentPassword, [Required, MinLength(8)] string NewPassword, [Required, RegularExpression(@"^\d{6}$")] string Code);
-public record CodeSentResponse(string EmailMasked, DateTime ExpiresAt, int ResendAfterSeconds);
+public record ChangePasswordRequest([Required] string CurrentPassword, [Required, MinLength(8)] string NewPassword);
 
 public record UserDto(
     int Id, string Username, string DisplayName, string? Email, string Role, string RoleTitle, int? GroupId, string? GroupName, int Permissions, string[] PermissionNames,

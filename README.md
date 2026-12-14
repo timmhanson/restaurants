@@ -269,16 +269,16 @@ restaurant, reply methods and the average days from visit to reply.
 Roles, permissions and restaurant assignments are read from the database on every request, so changes
 (including deactivating a user) take effect immediately without the person signing in again.
 
-Password rules: everyone can change their own password, but only with a 6-digit code emailed to the
-address on file (`POST /api/auth/change-password/request`, then `POST /api/auth/change-password` with the
-current password, new password and code; codes last 10 minutes, 5 attempts, one resend per minute).
+Password rules: everyone can change their own password with the current password and a new one
+(`POST /api/auth/change-password`; ten tries in fifteen minutes). Nothing is emailed for it: knowing the current
+password is the proof. Only a forgotten password, where nobody is signed in, needs a 6-digit code sent to the address on
+the account (`/forgot`); someone who cannot get that email asks an administrator, owner or manager to reset it.
 Administrators can reset anyone's password in their scope, and owners can reset the managers and team
 logins at their restaurants (managers with `ManageTeamLogin` can reset the team login). A reset by someone else forces a new password at the next login, except for team logins, which
 usually have no email and are managed by the owner/manager. System and Investment Group Administrators can untick
 **Require a new password at next sign-in** (`requirePasswordChange: false`) to set a password the person keeps.
-An account with no email is never forced to change its password, because the change needs an emailed code and
-could not be completed; an account already in that state is released at its next sign-in. The forced
-"Choose a new password" page has **Sign out** at the top.
+The forced "Choose a new password" page asks for the password they were given and a new one, so an account with no
+email can complete it too, and it has **Sign out** at the top.
 
 Adding a user starts with "What kind of login is this?" (nothing preselected), so a shared **Team Member**
 login is not created as a manager by accident.

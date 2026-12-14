@@ -270,7 +270,7 @@ function SystemAdminModal({ user, onClose, onSaved }: { user: UserDto | null; on
         <Field label="Name">
           <input value={v.displayName} onChange={(e) => setV((s) => ({ ...s, displayName: e.target.value }))} required autoFocus />
         </Field>
-        <Field label="Email" hint="They sign in with it, and password codes are sent to it.">
+        <Field label="Email" hint="They sign in with it.">
           <input type="email" value={v.email} onChange={(e) => setV((s) => ({ ...s, email: e.target.value }))} autoComplete="off" required={!(user && !user.email)} maxLength={100} />
         </Field>
         {!user && (

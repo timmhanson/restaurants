@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using RestaurantFeedback.Api.Auth;
+using RestaurantFeedback.Api.Data;
 using RestaurantFeedback.Api.Dtos;
 using RestaurantFeedback.Api.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -84,14 +85,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         client.DefaultRequestHeaders.Add("X-Session-Id", "test-session");
     }
 
-    /// <summary>Runs the two-step flow: request a code, read it from the captured email, submit the change.</summary>
-    public async Task<HttpResponseMessage> ChangePasswordAsync(HttpClient client, string current, string next)
-    {
-        var req = await client.PostAsync("/api/auth/change-password/request", null);
-        req.EnsureSuccessStatusCode();
-        var code = Emails.LastCode ?? throw new InvalidOperationException("No code captured");
-        return await client.PostAsJsonAsync("/api/auth/change-password", new ChangePasswordRequest(current, next, code));
-    }
+    /// <summary>Changes the signed-in person's own password: the current one and a new one, nothing emailed.</summary>
+    public Task<HttpResponseMessage> ChangePasswordAsync(HttpClient client, string current, string next) =>
+        client.PostAsJsonAsync("/api/auth/change-password", new ChangePasswordRequest(current, next));
 
     public async Task<HttpClient> LoginAsync(string username, string password, int? groupId = null)
     {
@@ -99,6 +95,20 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         var res = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(username, password));
         res.EnsureSuccessStatusCode();
         var login = (await res.Content.ReadFromJsonAsync<LoginResponse>())!;
+        if (login.MustChangePassword)
+        {
+            // Someone given a password first chooses their own. Tests that are about that sign in by hand; for the
+            // rest it is taken as done, so they can go on with the password they were given.
+            using (var scope = Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                (await db.Users.FindAsync(login.User.Id))!.MustChangePassword = false;
+                await db.SaveChangesAsync();
+            }
+            res = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(username, password));
+            res.EnsureSuccessStatusCode();
+            login = (await res.Content.ReadFromJsonAsync<LoginResponse>())!;
+        }
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.Token);
         if (groupId is not null) client.DefaultRequestHeaders.Add(CurrentUserProvider.GroupHeader, groupId.ToString());
         return client;

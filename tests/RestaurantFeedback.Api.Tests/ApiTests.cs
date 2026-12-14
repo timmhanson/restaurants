@@ -71,38 +71,44 @@ public class ApiTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Password_change_requires_an_email_on_file_and_a_valid_code()
+    public async Task A_password_is_changed_with_the_current_one_and_no_emailed_code()
     {
         var owner = await factory.LoginAsync(ApiFactory.OwnerUser, ApiFactory.OwnerPassword);
         var rid = (await owner.GetFromJsonAsync<List<RestaurantDto>>("/api/restaurants"))!.Single().Id;
-        var create = await owner.PostAsJsonAsync("/api/users", new UserRequest
-        {
-            Username = "team-noemail", DisplayName = "No Email Team", Password = "TeamPass!123", Role = "TeamMember", RestaurantIds = [rid]
-        });
-        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
-        var team = await factory.LoginAsync("team-noemail", "TeamPass!123");
-        var req = await team.PostAsync("/api/auth/change-password/request", null);
-        Assert.Equal(HttpStatusCode.BadRequest, req.StatusCode);
-
-        // A user with an email on file: resend cooldown applies, and the code is single-use.
         var mk = await owner.PostAsJsonAsync("/api/users", new UserRequest
         {
             Username = "pwtest", DisplayName = "Password Tester", Email = "pwtest@test.local", Password = "PwTest!123", Role = "Manager", RestaurantIds = [rid]
         });
         Assert.Equal(HttpStatusCode.Created, mk.StatusCode);
         var user = await factory.LoginAsync("pwtest", "PwTest!123");
-        var first = await user.PostAsync("/api/auth/change-password/request", null);
-        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-        var sent = await first.Content.ReadFromJsonAsync<CodeSentResponse>();
-        Assert.Equal("p***t@test.local", sent!.EmailMasked);
-        Assert.Equal(HttpStatusCode.BadRequest, (await user.PostAsync("/api/auth/change-password/request", null)).StatusCode);
-        var code = factory.Emails.LastCode!;
-        var ok = await user.PostAsJsonAsync("/api/auth/change-password", new ChangePasswordRequest("PwTest!123", "PwTest!456", code));
+        var emails = factory.Emails.Sent.Count;
+
+        // The current password has to be right, and the new one different.
+        var wrong = await user.PostAsJsonAsync("/api/auth/change-password", new ChangePasswordRequest("NotIt!123", "PwTest!456"));
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+        Assert.Contains("current password is not right", await wrong.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, (await user.PostAsJsonAsync("/api/auth/change-password", new ChangePasswordRequest("PwTest!123", "PwTest!123"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await user.PostAsJsonAsync("/api/auth/change-password", new ChangePasswordRequest("PwTest!123", "short"))).StatusCode);
+
+        var ok = await user.PostAsJsonAsync("/api/auth/change-password", new ChangePasswordRequest("PwTest!123", "PwTest!456"));
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
-        var fresh = await ok.Content.ReadFromJsonAsync<LoginResponse>();
-        Assert.False(fresh!.MustChangePassword);
-        var reuse = await user.PostAsJsonAsync("/api/auth/change-password", new ChangePasswordRequest("PwTest!456", "PwTest!789", code));
-        Assert.Equal(HttpStatusCode.BadRequest, reuse.StatusCode);
+        Assert.False((await ok.Content.ReadFromJsonAsync<LoginResponse>())!.MustChangePassword);
+        Assert.Equal(emails, factory.Emails.Sent.Count); // nothing was emailed
+        Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest("pwtest", "PwTest!123"))).StatusCode);
+
+        // A shared team login, which has no email address, can change its password the same way.
+        Assert.Equal(HttpStatusCode.Created, (await owner.PostAsJsonAsync("/api/users", new UserRequest
+        {
+            Username = "team-noemail", DisplayName = "No Email Team", Password = "TeamPass!123", Role = "TeamMember", RestaurantIds = [rid]
+        })).StatusCode);
+        var team = await factory.LoginAsync("team-noemail", "TeamPass!123");
+        Assert.Equal(HttpStatusCode.OK, (await factory.ChangePasswordAsync(team, "TeamPass!123", "TeamPass!456")).StatusCode);
+
+        // Too many tries in a short time are refused, right password or not.
+        var guesser = await factory.LoginAsync("team-noemail", "TeamPass!456");
+        HttpStatusCode last = default;
+        for (var i = 0; i < 10; i++) last = (await guesser.PostAsJsonAsync("/api/auth/change-password", new ChangePasswordRequest($"Guess!{i:000}", "Another!123"))).StatusCode;
+        Assert.Equal(HttpStatusCode.TooManyRequests, last);
         Assert.Equal(HttpStatusCode.OK, (await factory.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest("pwtest", "PwTest!456"))).StatusCode);
     }
 
@@ -146,12 +152,11 @@ public class ApiTests(ApiFactory factory)
         Assert.True(login!.MustChangePassword);
         mgrClient.DefaultRequestHeaders.Authorization = new("Bearer", login.Token);
         Assert.Equal(HttpStatusCode.Forbidden, (await mgrClient.GetAsync($"/api/comments?restaurantId={rid}")).StatusCode);
-        // A wrong code is rejected and counted; the emailed code works.
-        var wrong = await mgrClient.PostAsJsonAsync("/api/auth/change-password", new ChangePasswordRequest("MgrPass!123", "MgrPass!456", "000000"));
+        // The password they were given and a new one are all it takes.
+        var wrong = await mgrClient.PostAsJsonAsync("/api/auth/change-password", new ChangePasswordRequest("NotMgrPass!123", "MgrPass!456"));
         Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
         var changed = await factory.ChangePasswordAsync(mgrClient, "MgrPass!123", "MgrPass!456");
         Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
-        Assert.Equal("mgr1@test.local", factory.Emails.Sent[^1].to);
 
         var mgr = await factory.LoginAsync("mgr1", "MgrPass!456");
         Assert.Equal(HttpStatusCode.OK, (await mgr.GetAsync($"/api/comments?restaurantId={rid}")).StatusCode);

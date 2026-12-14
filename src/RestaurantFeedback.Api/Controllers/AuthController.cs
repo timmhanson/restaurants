@@ -40,9 +40,6 @@ public class AuthController(AppDbContext db, TokenService tokens, IPasswordHashe
         }
 
         user.LastLoginAt = DateTime.UtcNow;
-        // A forced password change needs an emailed code. With no email on file it can never be completed, so
-        // release the account rather than trap the person on the password page.
-        if (user.MustChangePassword && string.IsNullOrWhiteSpace(user.Email)) user.MustChangePassword = false;
         await db.SaveChangesAsync();
         var (token, expires) = tokens.Create(user, user.UserRestaurants.Select(x => x.RestaurantId));
         await audit.LogRawAsync(user.Id, user.Username, user.Role, user.GroupId, "Login");
@@ -58,33 +55,9 @@ public class AuthController(AppDbContext db, TokenService tokens, IPasswordHashe
         return user is null || !user.IsActive ? Unauthorized() : UserDto.From(user);
     }
 
-    /// <summary>Step 1 of a self-service password change: email a 6-digit code to the address on file.</summary>
-    [HttpPost("change-password/request")]
-    [Authorize]
-    public async Task<ActionResult<CodeSentResponse>> RequestPasswordCode(CancellationToken ct)
-    {
-        var cu = new CurrentUser(User);
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == cu.Id, ct);
-        if (user is null || !user.IsActive) return Unauthorized();
-        if (string.IsNullOrWhiteSpace(user.Email))
-            return BadRequest(new { message = "There is no email address on file for your account. Ask an owner to add one before changing your password." });
-        var wait = codes.SecondsUntilResend(user);
-        if (wait > 0) return BadRequest(new { message = $"A code was sent recently. You can request another in {wait} seconds." });
-
-        DateTime expires;
-        try { expires = await codes.IssueAsync(user, ct); }
-        catch (Exception ex) when (ex is not InvalidOperationException)
-        {
-            await audit.LogAsync(cu, "PasswordCodeEmailFailed", "User", user.Id, new { error = ex.Message });
-            return StatusCode(502, new { message = "We could not send the verification email right now. Please try again in a minute." });
-        }
-        await db.SaveChangesAsync(ct);
-        await audit.LogAsync(cu, "PasswordCodeSent", "User", user.Id, new { email = AcsEmailSender.Mask(user.Email) });
-        return new CodeSentResponse(AcsEmailSender.Mask(user.Email), expires, (int)PasswordCodeService.ResendCooldown.TotalSeconds);
-    }
-
     /// <summary>
-    /// Step 2: any signed-in user may change their own password with the current password plus the emailed code.
+    /// Any signed-in person may change their own password with the current password and a new one. No emailed code:
+    /// knowing the current password is the proof. (A forgotten password, where nobody is signed in, still needs one.)
     /// Returns a fresh token (clears the must-change flag).
     /// </summary>
     [HttpPost("change-password")]
@@ -94,19 +67,19 @@ public class AuthController(AppDbContext db, TokenService tokens, IPasswordHashe
         var cu = new CurrentUser(User);
         var user = await db.Users.Include(u => u.UserRestaurants).Include(u => u.Group).FirstOrDefaultAsync(u => u.Id == cu.Id);
         if (user is null || !user.IsActive) return Unauthorized();
-        var (codeOk, codeError) = codes.Verify(user, req.Code);
-        if (!codeOk)
-        {
-            await db.SaveChangesAsync(); // persist the attempt counter
-            await audit.LogAsync(cu, "PasswordCodeRejected", "User", user.Id, new { reason = codeError });
-            return BadRequest(new { message = codeError });
-        }
+        // Somebody at a signed-in screen that is not theirs cannot keep guessing the current password.
+        if (!PublicGuard.Allow(cache, $"change-password:{user.Id}", 10, TimeSpan.FromMinutes(15)))
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { message = "Too many tries in a short time. Please wait a while and try again." });
         if (hasher.VerifyHashedPassword(user, user.PasswordHash, req.CurrentPassword) == PasswordVerificationResult.Failed)
-            return BadRequest(new { message = "Current password is incorrect. Request a new code and try again." });
+        {
+            await audit.LogAsync(cu, "ChangePasswordRefused", "User", user.Id, new { reason = "The current password was wrong." });
+            return BadRequest(new { message = "The current password is not right. Check it and try again." });
+        }
         if (req.NewPassword == req.CurrentPassword)
-            return BadRequest(new { message = "The new password must be different from the current one. Request a new code and try again." });
+            return BadRequest(new { message = "The new password must be different from the current one." });
         user.PasswordHash = hasher.HashPassword(user, req.NewPassword);
         user.MustChangePassword = false;
+        PasswordCodeService.Clear(user); // a code asked for on the Forgot password screen is for the old password
         await db.SaveChangesAsync();
         await audit.LogAsync(cu, "ChangePassword", "User", user.Id);
         var (token, expires) = tokens.Create(user, user.UserRestaurants.Select(x => x.RestaurantId));

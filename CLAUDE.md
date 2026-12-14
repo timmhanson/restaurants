@@ -148,6 +148,9 @@ See README.md for the architecture, roles and deployment.
   or editing an administrator, owner or manager asks for the email address, which becomes the login (`Logins.For`,
   kept in `AppUser.Username`). Only a shared team login, which has no address, is given a "team login name". A
   username someone was given before keeps working, unseen. Sign-in and account screens say "email".
+- **Changing your own password asks for the current password and a new one, never an emailed code.** Only a
+  forgotten password (nobody signed in) is proved by a code sent to the address on the account; whoever cannot get it
+  has their password reset by the level above. Never make a signed-in step depend on email arriving.
 - **The name is "Next One On Us"**, with "A Granary Software, LLC company" under it (`Brand.tsx`): use the component,
   never a hand-written title.
 - **Every screen must read well on a phone** (390 pixels wide): nothing spills past the edge, fields to fill in or choose

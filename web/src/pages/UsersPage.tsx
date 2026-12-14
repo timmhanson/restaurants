@@ -367,12 +367,11 @@ function UserModal({ user, restaurants, catalog, canSetPermissions, myRole, owne
   })
   // A new login starts with no kind chosen, so a shared team login is never created as a manager by accident.
   const [rolePicked, setRolePicked] = useState(Boolean(user))
-  const hasEmail = Boolean(v.email?.trim())
   // People sign in with their email address and are never asked for a username. Only a shared team login, which
   // has no address, is given a login name.
   const team = v.role === 'TeamMember'
   const typedUsername = (v.username ?? '').trim()
-  const showWaive = canWaive(myRole) && v.role !== 'TeamMember' && hasEmail && Boolean(v.password) && (!user || user.id !== meId)
+  const showWaive = canWaive(myRole) && v.role !== 'TeamMember' && Boolean(v.password) && (!user || user.id !== meId)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -491,7 +490,7 @@ function UserModal({ user, restaurants, catalog, canSetPermissions, myRole, owne
           </Field>
         </div>
         <div className="form-row">
-          <Field label={team ? 'Email (optional)' : 'Email'} hint={team ? undefined : 'They sign in with it, and codes to change their password go to it.'}>
+          <Field label={team ? 'Email (optional)' : 'Email'} hint={team ? undefined : 'They sign in with it.'}>
             <input type="email" value={v.email ?? ''} onChange={(e) => setV((s) => ({ ...s, email: e.target.value }))} autoComplete="off" required={!team && !(user && !user.email)} maxLength={100} />
           </Field>
           <Field
@@ -499,9 +498,7 @@ function UserModal({ user, restaurants, catalog, canSetPermissions, myRole, owne
             hint={
               v.role === 'TeamMember'
                 ? 'Shared with the crew; they will not be asked to change it.'
-                : !hasEmail && user
-                  ? 'With no email they keep this password (a new one needs a code sent by email).'
-                  : v.requirePasswordChange || !canWaive(myRole)
+                : v.requirePasswordChange || !canWaive(myRole)
                     ? 'They must change it at their next sign-in.'
                     : 'They can keep this password.'
             }
