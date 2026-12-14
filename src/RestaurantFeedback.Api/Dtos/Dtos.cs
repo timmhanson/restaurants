@@ -217,7 +217,7 @@ public record CommentSummary(
     public bool PostageTest { get; init; }
     /// <summary>The card's own identifier, carried (signed) by the QR code printed on it.</summary>
     public Guid CardId { get; init; }
-    /// <summary>Printed and mailed for the group by the site's mail house: its status (ready, printing, processed_for_delivery, completed, cancelled).</summary>
+    /// <summary>Printed and mailed for the group by the site's mail house: its status (ready, printing, processed_for_delivery, completed, delivered, cancelled, problem).</summary>
     public string? MailStatus { get; init; }
     /// <summary>The post office's latest word on the mailed card, once there is one.</summary>
     public MailTrackDto? Track { get; init; }
@@ -1042,7 +1042,7 @@ public class MailHistoryQuery
     public int? RestaurantId { get; set; }
     /// <summary>A mail house's key (postgrid, lob, click2mail).</summary>
     public string? Service { get; set; }
-    /// <summary>ready, printing, processed_for_delivery, completed, cancelled, problem or refused.</summary>
+    /// <summary>ready, printing, processed_for_delivery, completed, delivered, cancelled, problem or refused.</summary>
     public string? Status { get; set; }
     /// <summary>What the post office said: "any" (it has said something), "none" (in the mail and nothing yet) or "trouble" (returned, or sent on elsewhere).</summary>
     public string? Tracking { get; set; }

@@ -288,7 +288,7 @@ public class GuestComment
     // Printed and mailed for us by a mail house (PostGrid), instead of printed at the restaurant
     public string? MailProvider { get; set; }
     public string? MailId { get; set; }
-    /// <summary>The mail house's status: ready (can still be cancelled), printing, processed_for_delivery, completed, cancelled, or problem (it cannot go on with the card).</summary>
+    /// <summary>The mail house's status: ready (can still be cancelled), printing, processed_for_delivery, completed, cancelled, or problem (it cannot go on with the card); and the site's own "delivered", once the post office's scan says so.</summary>
     public string? MailStatus { get; set; }
     public DateTime? MailedAt { get; set; }
     public string? MailedByName { get; set; }

@@ -535,6 +535,23 @@ public class MailHouseTests(ApiFactory factory)
         // A card sent back, or sent on somewhere else, is trouble; one on its way is not.
         Assert.All(new[] { "Returned to Sender", "Return to sender processed", "Re-routed", "Rerouted", "Forwarded", "Undeliverable as addressed" }, s => Assert.True(MailTracking.Trouble(s)));
         Assert.All(new[] { "Arrived at Recipient PO", "In Transit", "Out for delivery", "Delivered", null }, s => Assert.False(MailTracking.Trouble(s)));
+        // "Delivered" is the post office's word: it becomes the card's status, whichever company mailed it, and never for a test order.
+        Assert.All(new[] { "Delivered", "USPS Indicated Delivered", "Delivered, Front Door" }, s => Assert.True(MailTracking.Delivered(s)));
+        Assert.All(new[] { "Out for delivery", "Processed for Delivery", "Undeliverable as addressed", "Not delivered", "Delivery attempted", "Delivered to sender: returned", null }, s => Assert.False(MailTracking.Delivered(s)));
+        MailedPostcard Said(string status, string? scan) => new("job1", status, true, null, null) { Track = scan is null ? null : new MailTrack(scan, "POSEN, IL, 60469", new DateOnly(2026, 12, 12)) };
+        var mailed = new GuestComment { MailId = "job1", MailStatus = "processed_for_delivery" };
+        Assert.True(SendHistory.Note(mailed, Said("processed_for_delivery", "USPS Indicated Delivered")) && mailed.MailStatus == MailStatuses.Delivered);
+        // It stays delivered when there is no scan to pass on the next time, and nothing is reported as changed.
+        Assert.True(!SendHistory.Note(mailed, Said("processed_for_delivery", null)) && mailed.MailStatus == MailStatuses.Delivered);
+        Assert.True(!SendHistory.Note(mailed, Said("completed", "USPS Indicated Delivered")) && mailed.MailStatus == MailStatuses.Delivered);
+        Assert.True(MailStatuses.InTheMail(MailStatuses.Delivered) && MailStatusRefresher.IsFinal(MailStatuses.Delivered));
+        var onItsWay = new GuestComment { MailId = "job1", MailStatus = "processed_for_delivery" };
+        Assert.True(SendHistory.Note(onItsWay, Said("processed_for_delivery", "Out for delivery")) && onItsWay.MailStatus == "processed_for_delivery");
+        var testOrder = new GuestComment { MailId = "job1", MailStatus = "processed_for_delivery", MailTest = true };
+        Assert.True(!SendHistory.Note(testOrder, Said("processed_for_delivery", "Delivered")) && testOrder.MailStatus == "processed_for_delivery" && testOrder.TrackStatus is null);
+        var calledOff = new GuestComment { MailId = "job1", MailStatus = MailStatuses.Ready };
+        Assert.True(SendHistory.Note(calledOff, Said(MailStatuses.Cancelled, "Delivered")) && calledOff.MailStatus == MailStatuses.Cancelled);
+
         // What is kept is one tidy line, and what a group reads never names a company.
         Assert.Equal(new MailTrack("In Transit", "ZIP 60290", null), MailTracking.Of("  In\n Transit ", " ZIP 60290 ", null));
         Assert.Null(MailTracking.Of("  ", "MADISON, WI", new DateOnly(2026, 12, 14)));

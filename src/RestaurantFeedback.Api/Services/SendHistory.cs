@@ -52,8 +52,13 @@ public class SendHistory(AppDbContext db)
     /// </summary>
     public static bool Note(GuestComment c, MailedPostcard now)
     {
-        var changed = c.MailStatus != now.Status;
-        c.MailStatus = now.Status;
+        // Delivered is the post office's word, not the mailing service's: a card in the mail becomes "delivered" when its
+        // scan says so, and stays so when the mailing service has no scan to pass on this time.
+        var delivered = MailStatuses.InTheMail(now.Status) && !c.MailTest
+            && (MailTracking.Delivered(now.Track?.Status) || (now.Track is null && c.MailStatus == MailStatuses.Delivered));
+        var status = delivered ? MailStatuses.Delivered : now.Status;
+        var changed = c.MailStatus != status;
+        c.MailStatus = status;
         if (now.Track is { } t && !c.MailTest && (t.Status != c.TrackStatus || t.Place != c.TrackPlace || t.On != c.TrackOn))
         {
             (c.TrackStatus, c.TrackPlace, c.TrackOn) = (t.Status, t.Place, t.On);
@@ -112,7 +117,7 @@ public class SendHistory(AppDbContext db)
 public class MailStatusRefresher(AppDbContext db, SiteMailing site, ICardMailer mailer, SendHistory history, IMemoryCache cache, ILogger<MailStatusRefresher> log)
 {
     /// <summary>Statuses that will not change again.</summary>
-    public static bool IsFinal(string? status) => status is "completed" or MailStatuses.Cancelled;
+    public static bool IsFinal(string? status) => status is "completed" or MailStatuses.Delivered or MailStatuses.Cancelled;
     /// <summary>How long after it was sent a card in the mail is still asked about: the post office has nothing more to say after that.</summary>
     public const int DaysTracked = 45;
 
@@ -124,7 +129,7 @@ public class MailStatusRefresher(AppDbContext db, SiteMailing site, ICardMailer 
         // A real card in the mail is asked about for some weeks, for what the post office says of it: also once it is
         // called "completed", unless that word itself means the post office delivered it (Lob's does).
         var since = DateTime.UtcNow.AddDays(-DaysTracked);
-        var q = db.Comments.Where(c => c.MailId != null && c.MailStatus != MailStatuses.Cancelled
+        var q = db.Comments.Where(c => c.MailId != null && c.MailStatus != MailStatuses.Cancelled && c.MailStatus != MailStatuses.Delivered
             && (c.MailStatus != "completed" || (!c.MailTest && (c.InMailAt == null || (c.MailedAt >= since && c.MailProvider != "Lob"))))
             && (c.MailStatus != "processed_for_delivery" || c.InMailAt == null || c.MailedAt == null || c.MailedAt >= since));
         if (restaurantIds is not null) q = q.Where(c => restaurantIds.Contains(c.RestaurantId));

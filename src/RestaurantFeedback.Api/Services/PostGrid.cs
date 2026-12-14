@@ -51,7 +51,7 @@ public record MailPostcardRequest(MailContact To, MailContact From, string Front
     /// <summary>The card as finished PDFs, for a mail house that prints files rather than web pages (see MailServiceInfo.SendsFiles).</summary>
     public CardFiles? Files { get; init; }
 }
-/// <param name="Status">ready, printing, processed_for_delivery, completed, cancelled or problem.</param>
+/// <param name="Status">ready, printing, processed_for_delivery, completed, cancelled or problem. (The site's own "delivered" is put on the card by SendHistory.Note.)</param>
 /// <param name="Live">False for a test-key order: nothing is printed, mailed or charged.</param>
 /// <param name="PreviewUrl">A short-lived link to PostGrid's PDF of the printed card.</param>
 public record MailedPostcard(string Id, string Status, bool Live, string? PreviewUrl, string? SendDate)
@@ -105,6 +105,10 @@ public static class MailTracking
     /// <summary>The card is not on its way to the guest any more: sent back, or sent on somewhere else.</summary>
     public static bool Trouble(string? status) => status is not null && Regex.IsMatch(status, @"return|undeliverable|re-?rout|forward", RegexOptions.IgnoreCase);
 
+    /// <summary>The post office says the card reached the guest ("Delivered", "USPS Indicated Delivered"); not one on its way out for delivery, and not one sent back.</summary>
+    public static bool Delivered(string? status) => status is not null && Regex.IsMatch(status, @"\bdelivered\b", RegexOptions.IgnoreCase)
+        && !Regex.IsMatch(status, @"\bnot\b|\bun|attempt", RegexOptions.IgnoreCase) && !Trouble(status);
+
     /// <summary>The same as Trouble, for a database query (keep the two in step).</summary>
     public static readonly System.Linq.Expressions.Expression<Func<CardSend, bool>> SendInTrouble = s => s.TrackStatus != null
         && (EF.Functions.Like(s.TrackStatus, "%return%") || EF.Functions.Like(s.TrackStatus, "%undeliverable%") || EF.Functions.Like(s.TrackStatus, "%rerout%")
@@ -139,7 +143,12 @@ public static class MailStatuses
     /// <summary>The mail house has the card but cannot go on with it (its artwork failed, or the order is on hold): someone must look.</summary>
     public const string Problem = "problem";
     /// <summary>Really in the mail: the mail house has handed the card to the post office.</summary>
-    public static bool InTheMail(string? status) => status is "processed_for_delivery" or "completed";
+    public static bool InTheMail(string? status) => status is "processed_for_delivery" or "completed" or Delivered;
+    /// <summary>
+    /// The post office says it delivered the card. This is the site's own word, never a mail house's: it is set from
+    /// the post office's scan (MailTracking.Delivered), whichever company mailed the card.
+    /// </summary>
+    public const string Delivered = "delivered";
     public static bool IsKeyForTest(string key) => key.StartsWith("test_", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether a refusal is about where the card is going, so the person can put it right by correcting the guest's address.</summary>

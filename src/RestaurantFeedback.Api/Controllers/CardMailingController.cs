@@ -326,7 +326,7 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
                 var now = await mailer.GetPostcardAsync(account, c.MailId!, ct);
                 SendHistory.Note(c, now);
                 await history.SyncStatusAsync(c, ct, now.UpdatedAt);
-                results.Add(new(c.Id, now.Status, c.MailTest, !string.IsNullOrWhiteSpace(now.PreviewUrl), null)
+                results.Add(new(c.Id, c.MailStatus, c.MailTest, !string.IsNullOrWhiteSpace(now.PreviewUrl), null)
                     { Track = now.Status == MailStatuses.Cancelled ? null : MailTrackDto.From(c.TrackStatus, c.TrackPlace, c.TrackOn) });
             }
             catch (MailException ex)
@@ -410,7 +410,7 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
         catch (MailException ex)
         {
             // Most likely it has started printing. Show where it is now.
-            try { c.MailStatus = (await mailer.GetPostcardAsync(account, c.MailId, ct)).Status; await db.SaveChangesAsync(ct); } catch (MailException) { }
+            try { SendHistory.Note(c, await mailer.GetPostcardAsync(account, c.MailId, ct)); await db.SaveChangesAsync(ct); } catch (MailException) { }
             var said = MailStatuses.ForClients(ex.Message);
             await audit.LogAsync(me, "CardMailCancelFailed", "Comment", c.Id, new { c.MailId, error = said }, c.RestaurantId);
             return BadRequest(new { message = $"This card could not be cancelled: {said} A card can only be cancelled until it starts printing." });

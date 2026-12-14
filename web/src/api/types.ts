@@ -246,7 +246,7 @@ export interface PrintConfig {
 /** What the post office last said about a mailed card: what happened, where, and the day. trouble: returned, or sent on somewhere else. */
 export interface MailTrack { status: string; place?: string | null; on?: string | null; trouble: boolean }
 /** Where a mailed card is. */
-export type MailStatus = 'ready' | 'printing' | 'processed_for_delivery' | 'completed' | 'cancelled' | 'problem'
+export type MailStatus = 'ready' | 'printing' | 'processed_for_delivery' | 'completed' | 'delivered' | 'cancelled' | 'problem'
 /** One attempt to send a card, from its history. billedCents is the one price paid for a mailed attempt. */
 export interface CardSend {
   number: number; at: string; byName?: string | null; method: 'mail' | 'stamp' | string; outcome: 'sent' | 'refused' | 'cancelled' | string; resend: boolean

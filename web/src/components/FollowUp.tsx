@@ -87,7 +87,11 @@ export function AfterSendBadges({ c }: { c: CommentSummary }) {
       ) : c.sentAt ? (
         <Badge kind="neutral" title={`Printed here and sent ${fmtDay(c.sentAt)}${c.sentByName ? ` by ${c.sentByName}` : ''}`}>Card sent {fmtDay(c.sentAt)}</Badge>
       ) : null}
-      {c.track && c.mailStatus && c.mailStatus !== 'cancelled' && !c.mailTest && (
+      {c.mailStatus === 'delivered' && !c.mailTest ? (
+        <Badge kind="ok" title={`The post office says it delivered this card${c.track?.place ? `: ${c.track.place}` : ''}`}>
+          Delivered{c.track?.on ? ` ${fmtDate(c.track.on)}` : ''}
+        </Badge>
+      ) : c.track && c.mailStatus && c.mailStatus !== 'cancelled' && !c.mailTest && (
         <Badge
           kind={c.track.trouble ? 'danger' : 'neutral'}
           title={`${c.track.trouble ? 'The post office did not deliver this card where it was addressed' : 'The latest scan of the card by the post office'}${c.track.place ? `: ${c.track.place}` : ''}${c.track.on ? `, ${fmtDate(c.track.on)}` : ''}`}

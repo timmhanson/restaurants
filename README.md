@@ -39,7 +39,9 @@ Three separate things happen to a guest's comment, and each is recorded by itsel
   it beside its own status and shows it wherever the status shows ("USPS: …"): Sent Postcards, Follow Up, the
   card's send history, the comments download and Mailing History. A card the post office **returned or sent on
   elsewhere** (`MailTracking.Trouble`) shows in red, and the System Administrator's Overview counts them for the
-  last 60 days. Never for a test order; a card sent again starts over. A card in the mail is asked about for 45 days
+  last 60 days. When the scan says the card was **delivered** (`MailTracking.Delivered`), the card's own status becomes
+  "delivered" (`MailStatuses.Delivered`), whichever company mailed it: it is the site's word, set by `SendHistory.Note`,
+  and such a card is not asked about again. Never for a test order; a card sent again starts over. A card in the mail is asked about for 45 days
   after it was sent (`MailStatusRefresher.DaysTracked`).
 
 The migration `SentIsNotReplied` carried over what had already been done: every card that had gone became "sent"

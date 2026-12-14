@@ -111,7 +111,8 @@ See README.md for the architecture, roles and deployment.
   with `SendHistory.Note` and follow with `SyncStatusAsync`; never for a test order. Groups see it as "USPS: …"
   through `MailTrackDto.From`, which takes any mail house's name out; USPS itself may be named. A card returned or
   sent on elsewhere (`MailTracking.Trouble`, and `SendInTrouble` for queries: keep the two in step) is shown in red
-  and counted on the Overview. A new mail house fills in `Track` from whatever it reports.
+  and counted on the Overview. A scan that says delivered makes the card's status "delivered" (`MailStatuses.Delivered`,
+  the site's own word, set only by `SendHistory.Note`). A new mail house fills in `Track` from whatever it reports.
 - **A removed comment keeps everything in its audit row** (`CommentDeleted`): when a field is added to a card, add
   it there too.
 - **Every attempt to send a card goes into its history** (`SendHistory.AddAsync`, table `CardSend`) with the address

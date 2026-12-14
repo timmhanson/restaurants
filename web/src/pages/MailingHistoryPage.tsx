@@ -13,6 +13,7 @@ const STATUSES: { value: MailHistoryRow['status']; label: string; kind: Kind }[]
   { value: 'printing', label: 'Printing', kind: 'accent' },
   { value: 'processed_for_delivery', label: 'Handed to USPS', kind: 'ok' },
   { value: 'completed', label: 'Mailed', kind: 'ok' },
+  { value: 'delivered', label: 'Delivered', kind: 'ok' },
   { value: 'problem', label: 'Held up', kind: 'danger' },
   { value: 'cancelled', label: 'Cancelled', kind: 'neutral' },
   { value: 'refused', label: 'Refused', kind: 'danger' },

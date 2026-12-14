@@ -213,7 +213,7 @@ public class SystemMailingController(AppDbContext db, AuditService audit, Curren
 
     private static string StatusWords(string status) => status switch
     {
-        MailStatuses.Ready => "Waiting to print", "printing" => "Printing", "processed_for_delivery" => "Handed to USPS", "completed" => "Mailed",
+        MailStatuses.Ready => "Waiting to print", "printing" => "Printing", "processed_for_delivery" => "Handed to USPS", "completed" => "Mailed", MailStatuses.Delivered => "Delivered",
         MailStatuses.Cancelled => "Cancelled", MailStatuses.Problem => "Held up", Refused => "Refused", _ => status
     };
 

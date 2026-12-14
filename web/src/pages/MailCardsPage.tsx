@@ -18,6 +18,7 @@ export const MAIL_STATUS: Record<MailStatus, { label: string; kind: 'neutral' | 
   printing: { label: 'printing', kind: 'accent' },
   processed_for_delivery: { label: 'handed to USPS', kind: 'ok' },
   completed: { label: 'mailed', kind: 'ok' },
+  delivered: { label: 'delivered', kind: 'ok' },
   cancelled: { label: 'cancelled', kind: 'neutral' },
   problem: { label: 'held up', kind: 'danger' },
 }
