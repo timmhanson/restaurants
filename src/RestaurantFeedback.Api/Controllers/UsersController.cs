@@ -65,8 +65,9 @@ public class UsersController(AppDbContext db, IPasswordHasher<AppUser> hasher, A
         if (string.IsNullOrWhiteSpace(req.Password)) return BadRequest(new { message = "Password is required." });
         if (role != UserRole.SuperAdmin && me.GroupId is null) return BadRequest(new { message = "Select an investment group first." });
 
-        var username = req.Username.Trim().ToLowerInvariant();
-        if (await db.Users.AnyAsync(u => u.Username == username)) return Conflict(new { message = "That username is already taken." });
+        // A person signs in with their email address; only a shared team login needs a username.
+        if (Logins.For(req.Username, req.Email, role, out var loginProblem) is not { } username) return BadRequest(new { message = loginProblem });
+        if (await Logins.TakenAsync(db, username)) return Conflict(new { message = Logins.TakenMessage(username) });
         var groupId = role == UserRole.SuperAdmin ? null : me.GroupId;
         // Administrators see every restaurant in the group, so they are never assigned to particular ones.
         // For an investment group administrator these are the restaurants they also own; they still see every restaurant.
@@ -114,9 +115,14 @@ public class UsersController(AppDbContext db, IPasswordHasher<AppUser> hasher, A
         }
         if (!CanGiveRole(me, role, req.RestaurantIds, out var why)) return StatusCode(403, new { message = why });
 
-        var username = req.Username.Trim().ToLowerInvariant();
-        if (username != user.Username && await db.Users.AnyAsync(u => u.Username == username))
-            return Conflict(new { message = "That username is already taken." });
+        // No username is sent for a person: they sign in with their email address, so the login follows it when it
+        // changes. A team login keeps its login name, and so does someone with a username from before these were
+        // dropped (the screens no longer show or ask for one, and it goes on working).
+        var signsInWithAddress = user.Role != UserRole.TeamMember && user.Email is { } had && user.Username == had.Trim().ToLowerInvariant();
+        var typed = !string.IsNullOrWhiteSpace(req.Username) ? req.Username : signsInWithAddress ? null : user.Username;
+        if (Logins.For(typed, req.Email, role, out var loginProblem) is not { } username) return BadRequest(new { message = loginProblem });
+        if (username != user.Username && await Logins.TakenAsync(db, username, user.Id))
+            return Conflict(new { message = Logins.TakenMessage(username) });
         var existing = user.UserRestaurants.Select(x => x.RestaurantId).ToHashSet();
         var (rids, notMine) = await RestaurantsFor(me, user, role, req.RestaurantIds);
         if (notMine is not null) return notMine;

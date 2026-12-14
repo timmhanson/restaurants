@@ -144,6 +144,10 @@ See README.md for the architecture, roles and deployment.
   adds up what a group was charged goes through `MailLedger` / `AiLedger`, which leave out what came before it. A
   group is never shown the archive or its reason, only that it starts clean. What is given with an archive is given through
   the usual accounts (`FreeUse`, `GroupCredit`), each with its own audit row.
+- **People sign in with their email address; never ask for a username or offer one, not even as optional.** Adding
+  or editing an administrator, owner or manager asks for the email address, which becomes the login (`Logins.For`,
+  kept in `AppUser.Username`). Only a shared team login, which has no address, is given a "team login name". A
+  username someone was given before keeps working, unseen. Sign-in and account screens say "email".
 - **The name is "Next One On Us"**, with "A Granary Software, LLC company" under it (`Brand.tsx`): use the component,
   never a hand-written title.
 - **Every screen must read well on a phone** (390 pixels wide): nothing spills past the edge, fields to fill in or choose

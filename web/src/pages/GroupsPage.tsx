@@ -128,13 +128,12 @@ function PeopleSection({ title, help, people, setPeople, addLabel }: {
   return (
     <section>
       <h3>{title}</h3>
-      <p className="muted" style={{ marginTop: 0, fontSize: '0.85rem' }}>{help} Each signs in with a temporary password and must choose their own; add an email so they can change it later.</p>
+      <p className="muted" style={{ marginTop: 0, fontSize: '0.85rem' }}>{help} Each signs in with their email address and the temporary password, and must then choose their own.</p>
       <div className="grid" style={{ gap: '0.5rem' }}>
         {people.map((p, i) => (
           <div key={p.key} className="repeat-row">
             <Field label="Name"><input value={p.displayName} onChange={(e) => set(i, 'displayName', e.target.value)} placeholder="Pat Partner" /></Field>
-            <Field label="Username"><input value={p.username} onChange={(e) => set(i, 'username', e.target.value)} placeholder="pat@example.com" autoComplete="off" /></Field>
-            <Field label="Email"><input type="email" value={p.email} onChange={(e) => set(i, 'email', e.target.value)} autoComplete="off" /></Field>
+            <Field label="Email"><input type="email" value={p.email} onChange={(e) => set(i, 'email', e.target.value)} placeholder="pat@example.com" maxLength={100} autoComplete="off" /></Field>
             <Field label="Temporary password"><input type="password" value={p.password} onChange={(e) => set(i, 'password', e.target.value)} minLength={8} autoComplete="new-password" /></Field>
             <button type="button" className="btn btn-sm" onClick={() => setPeople((s) => (s.length === 1 ? [blankPerson()] : s.filter((_, j) => j !== i)))} aria-label={`Remove ${title} row`}>Remove</button>
           </div>
@@ -145,15 +144,15 @@ function PeopleSection({ title, help, people, setPeople, addLabel }: {
   )
 }
 
-type PersonDraft = { key: string; username: string; displayName: string; email: string; password: string }
+type PersonDraft = { key: string; displayName: string; email: string; password: string }
 /** notOwnedBy lists owner rows that do NOT own this restaurant, so a newly added owner owns everything by default. */
 type RestaurantDraft = { name: string; streetAddress: string; city: string; state: string; zip: string; notOwnedBy: string[] }
 let nextKey = 0
-const blankPerson = (): PersonDraft => ({ key: `p${nextKey++}`, username: '', displayName: '', email: '', password: '' })
+const blankPerson = (): PersonDraft => ({ key: `p${nextKey++}`, displayName: '', email: '', password: '' })
 const blankRestaurant = (): RestaurantDraft => ({ name: '', streetAddress: '', city: '', state: '', zip: '', notOwnedBy: [] })
-const filled = (p: PersonDraft) => [p.username, p.displayName, p.email, p.password].some((x) => x.trim())
+const filled = (p: PersonDraft) => [p.displayName, p.email, p.password].some((x) => x.trim())
 const toRequest = (p: PersonDraft, role: 'GroupAdmin' | 'Owner'): UserRequest => ({
-  username: p.username, displayName: p.displayName, email: p.email || null, password: p.password, role, permissions: [], restaurantIds: [], isActive: true,
+  displayName: p.displayName, email: p.email.trim() || null, password: p.password, role, permissions: [], restaurantIds: [], isActive: true,
 })
 
 function GroupModal({ group, onClose, onSaved }: { group: GroupDto | null; onClose: () => void; onSaved: (g: GroupDto, message: string, isNew: boolean) => void }) {
@@ -224,7 +223,7 @@ function GroupModal({ group, onClose, onSaved }: { group: GroupDto | null; onClo
         restaurants: restaurantRows.map<RestaurantRequest>(({ notOwnedBy, ...r }) => ({
           ...r,
           isActive: true,
-          ownerUsernames: ownerRows.filter((o) => !notOwnedBy.includes(o.key)).map((o) => o.username),
+          ownerUsernames: ownerRows.filter((o) => !notOwnedBy.includes(o.key)).map((o) => o.email.trim().toLowerCase()),
         })),
       }
       const saved = await api.post<GroupDto>('/groups', body)
@@ -329,7 +328,7 @@ function GroupModal({ group, onClose, onSaved }: { group: GroupDto | null; onClo
                       <span className="muted small">Owned by:</span>
                       {ownerRows.map((o) => (
                         <label key={o.key} className="check small">
-                          <input type="checkbox" checked={!r.notOwnedBy.includes(o.key)} onChange={() => toggleOwnerOf(i, o.key)} /> {o.displayName || o.username || 'New owner'}
+                          <input type="checkbox" checked={!r.notOwnedBy.includes(o.key)} onChange={() => toggleOwnerOf(i, o.key)} /> {o.displayName || o.email || 'New owner'}
                         </label>
                       ))}
                     </div>

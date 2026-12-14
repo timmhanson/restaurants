@@ -62,10 +62,10 @@ export default function ForgotPasswordPage() {
       <h1>Forgot your password?</h1>
       {!sent ? (
         <>
-          <p className="muted">Enter your username or the email address on your account. We email a 6-digit code to the address on file.</p>
+          <p className="muted">Enter the email address you sign in with. We email a 6-digit code to it.</p>
           {error && <Alert kind="error">{error}</Alert>}
           <form onSubmit={(e) => { e.preventDefault(); void ask() }}>
-            <Field label="Username or email">
+            <Field label="Email">
               <input value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" maxLength={200} autoFocus required />
             </Field>
             <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Email me a code'}</button>

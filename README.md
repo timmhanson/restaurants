@@ -19,6 +19,16 @@ replacing the spreadsheet. Built for investment groups that operate several Culv
 | **Manager** (`Manager`) | one or more restaurants, across owners | enter cards plus what all managers in the group were given and what was ticked for them: ViewComments, EditComments, DeleteComments, MarkResponded, ViewAnalytics, ExportComments, ViewAudit, ManageTeamLogin, BuyPostage, SetFollowUpDays. Permissions apply at every restaurant they work at |
 | **Team Member** (`TeamMember`) | the shared login for a restaurant | enter cards only (duplicate checks return counts, never details) |
 
+### People sign in with their email address
+
+Nobody is given a username. Adding an administrator, owner or manager asks for their name, email address and a
+password; the email address is what they sign in with (`Services/Logins`, kept lower case in `AppUser.Username`, which
+stays unique). When the address is changed, what they sign in with changes with it. Only a shared **team login** has a
+login name (for example `team-joliet`), because it has no email address.
+
+No screen shows or asks for a username. One given before this still works, and that person can also sign in with the
+email address on their account; where one address is on several such accounts, the password says which.
+
 ### Sent is not replied, and the day a card is in the mail
 
 Three separate things happen to a guest's comment, and each is recorded by itself (`GuestComment`):

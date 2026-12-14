@@ -53,21 +53,21 @@ export default function SecurityPage() {
         <div style={{ opacity: loading ? 0.6 : 1 }}>
           <div className="grid grid-4 stat-grid" style={{ marginBottom: '1rem' }}>
             <Stat value={data.signIns} label={`sign-ins in ${range}`} />
-            <Stat value={data.failedSignIns} label="failed sign-ins (wrong username or password)" warn={data.failedSignIns >= 5} />
+            <Stat value={data.failedSignIns} label="failed sign-ins (wrong email or password)" warn={data.failedSignIns >= 5} />
             <Stat value={data.refused} label="requests refused for lack of permission" warn={data.refused > 0} />
             <Stat value={data.staleCopies} label="requests from out-of-date copies of the site" />
           </div>
 
           <DataTable<FailedSignInRow>
             title="Failed sign-ins"
-            help="Grouped by the username that was typed. Many attempts on one account, or on usernames that do not exist, can mean someone is guessing."
+            help="Grouped by the email address (or team login name) that was typed. Many attempts on one account, or on ones that do not exist, can mean someone is guessing."
             rows={data.failed}
             rowKey={(r) => r.userName}
             filename={`failed-sign-ins-${days}d.csv`}
             defaultSort={{ key: 'attempts', desc: true }}
             empty={`No failed sign-ins in ${range}.`}
             columns={[
-              { key: 'user', label: 'Username typed', value: (r) => r.userName, render: (r) => <><strong>{r.userName}</strong>{!r.knownAccount && <> <Badge kind="warn">no such account</Badge></>}</> },
+              { key: 'user', label: 'Typed at sign-in', value: (r) => r.userName, render: (r) => <><strong>{r.userName}</strong>{!r.knownAccount && <> <Badge kind="warn">no such account</Badge></>}</> },
               { key: 'attempts', label: 'Attempts', num: true, value: (r) => r.attempts, render: (r) => (r.attempts >= 5 ? <Badge kind="danger">{r.attempts}</Badge> : r.attempts) },
               { key: 'last', label: 'Most recent', value: (r) => r.last, render: (r) => fmtDateTime(r.last) },
               { key: 'ips', label: 'From', value: (r) => r.ipAddresses.join('; '), render: (r) => <span className="small">{r.ipAddresses.join(', ') || '—'}</span> },

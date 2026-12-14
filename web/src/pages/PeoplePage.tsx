@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Role, SystemPerson, UserDto, UserRequest } from '../api/types'
+import { signsInWith } from '../api/logins'
 import { useAuth } from '../auth/AuthContext'
 import { ROLE_TITLES } from '../auth/roles'
 import { useViewAs } from '../auth/useViewAs'
@@ -128,7 +129,7 @@ export default function PeoplePage() {
         </label>
         <label className="field wide">
           <span className="field-label">Search</span>
-          <input type="search" value={f.q} onChange={(e) => set('q', e.target.value)} placeholder="Name, username, email, group or restaurant…" />
+          <input type="search" value={f.q} onChange={(e) => set('q', e.target.value)} placeholder="Name, email, group or restaurant…" />
         </label>
       </div>
       {error && <Alert kind="error" onClose={() => setError(null)}>{error}</Alert>}
@@ -149,11 +150,11 @@ export default function PeoplePage() {
               render: ({ user: u }) => (
                 <>
                   <strong>{u.displayName}</strong> {u.id === me?.id && <Badge kind="accent">you</Badge>}
-                  <div className="muted small">{u.username}{u.email && u.email !== u.username ? ` · ${u.email}` : ''}</div>
+                  <div className="muted small">{signsInWith(u)}</div>
                 </>
               ),
             },
-            { key: 'username', label: 'Username', value: (p) => p.user.username, csvOnly: true },
+            { key: 'username', label: 'Signs in with', value: (p) => p.user.username, csvOnly: true },
             { key: 'email', label: 'Email', value: (p) => p.user.email ?? null, csvOnly: true },
             { key: 'role', label: 'Role', value: (p) => p.user.roleTitle, render: (p) => <RoleBadge role={p.user.role} /> },
             { key: 'group', label: 'Investment group', value: (p) => p.user.groupName ?? null, render: (p) => p.user.groupName ?? <span className="muted">whole site</span> },
@@ -236,9 +237,9 @@ export default function PeoplePage() {
   )
 }
 
-/** Add another System Administrator, or change one's name, username and email. */
+/** Add another System Administrator, or change one's name and email. They sign in with the email address. */
 function SystemAdminModal({ user, onClose, onSaved }: { user: UserDto | null; onClose: () => void; onSaved: (message: string) => void }) {
-  const [v, setV] = useState({ username: user?.username ?? '', displayName: user?.displayName ?? '', email: user?.email ?? '', password: '', requirePasswordChange: true })
+  const [v, setV] = useState({ displayName: user?.displayName ?? '', email: user?.email ?? '', password: '', requirePasswordChange: true })
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -248,7 +249,7 @@ function SystemAdminModal({ user, onClose, onSaved }: { user: UserDto | null; on
     setError(null)
     try {
       const body: UserRequest = {
-        username: v.username, displayName: v.displayName, email: v.email || null, password: v.password || null, role: 'SuperAdmin', permissions: [],
+        username: null, displayName: v.displayName, email: v.email || null, password: v.password || null, role: 'SuperAdmin', permissions: [],
         restaurantIds: [], isActive: user?.isActive ?? true, requirePasswordChange: v.requirePasswordChange,
       }
       if (user) await api.put(`/users/${user.id}`, body)
@@ -269,11 +270,8 @@ function SystemAdminModal({ user, onClose, onSaved }: { user: UserDto | null; on
         <Field label="Name">
           <input value={v.displayName} onChange={(e) => setV((s) => ({ ...s, displayName: e.target.value }))} required autoFocus />
         </Field>
-        <Field label="Username" hint="Usually their email address.">
-          <input value={v.username} onChange={(e) => setV((s) => ({ ...s, username: e.target.value }))} required minLength={3} autoComplete="off" />
-        </Field>
-        <Field label="Email" hint="Password codes are sent here.">
-          <input type="email" value={v.email} onChange={(e) => setV((s) => ({ ...s, email: e.target.value }))} autoComplete="off" />
+        <Field label="Email" hint="They sign in with it, and password codes are sent to it.">
+          <input type="email" value={v.email} onChange={(e) => setV((s) => ({ ...s, email: e.target.value }))} autoComplete="off" required={!(user && !user.email)} maxLength={100} />
         </Field>
         {!user && (
           <>

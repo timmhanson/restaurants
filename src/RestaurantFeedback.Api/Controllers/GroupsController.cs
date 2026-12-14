@@ -58,19 +58,24 @@ public class GroupsController(AppDbContext db, IPasswordHasher<AppUser> hasher, 
         if (req.FirstOwner is not null) ownerRequests.Insert(0, req.FirstOwner);
         var people = req.Admins.Select(a => (req: a, role: UserRole.GroupAdmin)).Concat(ownerRequests.Select(o => (req: o, role: UserRole.Owner))).ToList();
         if (req.Admins.Count == 0) return BadRequest(new { message = "Add at least one investment group administrator. They manage every account and restaurant in the group." });
-        var usernames = people.Select(p => p.req.Username.Trim().ToLowerInvariant()).ToList();
-        if (usernames.Distinct().Count() != usernames.Count) return BadRequest(new { message = "Each person needs a different username." });
+        // Each person signs in with their email address (or a username, if one was typed).
+        var logins = new Dictionary<UserRequest, string>();
         foreach (var (p, role) in people)
         {
             if (string.IsNullOrWhiteSpace(p.DisplayName)) return BadRequest(new { message = "Every person needs a name." });
+            if (Logins.For(p.Username, p.Email, role, out var loginProblem) is not { } login)
+                return BadRequest(new { message = $"{RoleTitles.Of(role)} {p.DisplayName.Trim()}: {loginProblem}" });
+            logins[p] = login;
             if (string.IsNullOrWhiteSpace(p.Password) || p.Password.Length < 8)
                 return BadRequest(new { message = $"{RoleTitles.Of(role)} {p.DisplayName} needs a temporary password of at least 8 characters." });
         }
-        var ownerNames = ownerRequests.Select(o => o.Username.Trim().ToLowerInvariant()).ToHashSet();
+        var usernames = logins.Values.ToList();
+        if (usernames.Distinct().Count() != usernames.Count) return BadRequest(new { message = "Each person needs a different email address to sign in with." });
+        var ownerNames = ownerRequests.Select(o => logins[o]).ToHashSet();
         var unknown = req.Restaurants.SelectMany(r => r.OwnerUsernames ?? []).Select(u => u.Trim().ToLowerInvariant()).Where(u => !ownerNames.Contains(u)).Distinct().ToList();
         if (unknown.Count > 0) return BadRequest(new { message = $"Restaurant owners must be among the owners being created: {string.Join(", ", unknown)}." });
         var taken = await db.Users.Where(u => usernames.Contains(u.Username)).Select(u => u.Username).ToListAsync();
-        if (taken.Count > 0) return Conflict(new { message = $"Username already taken: {string.Join(", ", taken)}." });
+        if (taken.Count > 0) return Conflict(new { message = $"Someone already signs in with {string.Join(", ", taken)}." });
         if (req.Restaurants.Any(r => string.IsNullOrWhiteSpace(r.Name))) return BadRequest(new { message = "Every restaurant needs a name." });
 
         var group = new OwnerGroup { Name = name, IsActive = req.IsActive };
@@ -84,7 +89,7 @@ public class GroupsController(AppDbContext db, IPasswordHasher<AppUser> hasher, 
         var created = new List<AppUser>();
         foreach (var (p, role) in people)
         {
-            var username = p.Username.Trim().ToLowerInvariant();
+            var username = logins[p];
             var user = new AppUser
             {
                 Group = group, Username = username, DisplayName = p.DisplayName.Trim(), Email = string.IsNullOrWhiteSpace(p.Email) ? null : p.Email.Trim(),

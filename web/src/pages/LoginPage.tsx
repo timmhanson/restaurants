@@ -29,10 +29,10 @@ export default function LoginPage() {
   return (
     <AuthCard>
       <h1>Sign in</h1>
-      <p className="muted">Use the login your owner or manager gave you, or the email address you signed up with.</p>
+      <p className="muted">Sign in with your email address. A shared team login uses the login name it was given.</p>
       {error && <Alert kind="error">{error}</Alert>}
       <form onSubmit={submit}>
-        <Field label="Username or email">
+        <Field label="Email">
           <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus required />
         </Field>
         <Field label="Password">

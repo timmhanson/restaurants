@@ -236,7 +236,7 @@ function ActivityRow({ i, open, onToggle, onSession }: { i: InteractionDto; open
         <tr className="detail-row">
           <td colSpan={5}>
             <dl className="kv">
-              <dt>Username</dt>
+              <dt>Signed in as</dt>
               <dd>{i.userName ?? '—'}</dd>
               <dt>Full path</dt>
               <dd><code>{i.path}</code></dd>

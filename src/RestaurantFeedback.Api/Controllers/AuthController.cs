@@ -22,11 +22,21 @@ public class AuthController(AppDbContext db, TokenService tokens, IPasswordHashe
         var username = req.Username.Trim().ToLowerInvariant();
         var user = await db.Users.Include(u => u.UserRestaurants).Include(u => u.Group)
             .FirstOrDefaultAsync(u => u.Username == username);
+        // People sign in with their email address. Where it is not itself a login, it may be the address on an
+        // account that has a username from before; where it is on several of those, the password says which.
+        if (user is null && username.Contains('@'))
+        {
+            var withAddress = await db.Users.Include(u => u.UserRestaurants).Include(u => u.Group)
+                .Where(u => u.Role != UserRole.TeamMember && u.Email != null && u.Email.ToLower() == username).OrderBy(u => u.Id).Take(10).ToListAsync();
+            var fits = withAddress.Where(u => u.IsActive && u.Group is not { IsActive: false }
+                                              && hasher.VerifyHashedPassword(u, u.PasswordHash, req.Password) != PasswordVerificationResult.Failed).ToList();
+            user = fits.Count == 1 ? fits[0] : withAddress.Count == 1 ? withAddress[0] : null;
+        }
         if (user is null || !user.IsActive || user.Group is { IsActive: false } ||
             hasher.VerifyHashedPassword(user, user.PasswordHash, req.Password) == PasswordVerificationResult.Failed)
         {
             await audit.LogRawAsync(user?.Id, username, user?.Role, user?.GroupId, "LoginFailed");
-            return Unauthorized(new { message = "Invalid username or password." });
+            return Unauthorized(new { message = "That email address (or team login) and password do not match." });
         }
 
         user.LastLoginAt = DateTime.UtcNow;
@@ -125,8 +135,8 @@ public class AuthController(AppDbContext db, TokenService tokens, IPasswordHashe
                 {
                     var names = string.Join(", ", shared.Select(u => u.Username));
                     await mail.SendAsync(login, $"{emailOptions.AppName}: which login?",
-                        $"<p>Somebody asked to reset a password for this email address, which is on more than one {System.Net.WebUtility.HtmlEncode(emailOptions.AppName)} login:</p><p><strong>{System.Net.WebUtility.HtmlEncode(names)}</strong></p><p>On the Forgot password screen, enter the username you mean in place of the email address. If this was not you, you can ignore this email.</p>",
-                        $"Somebody asked to reset a password for this email address, which is on more than one {emailOptions.AppName} login: {names}.\n\nOn the Forgot password screen, enter the username you mean in place of the email address. If this was not you, you can ignore this email.", ct);
+                        $"<p>Somebody asked to reset a password for this email address, which is on more than one {System.Net.WebUtility.HtmlEncode(emailOptions.AppName)} login:</p><p><strong>{System.Net.WebUtility.HtmlEncode(names)}</strong></p><p>On the Forgot password screen, enter the login name you mean in place of the email address. If this was not you, you can ignore this email.</p>",
+                        $"Somebody asked to reset a password for this email address, which is on more than one {emailOptions.AppName} login: {names}.\n\nOn the Forgot password screen, enter the login name you mean in place of the email address. If this was not you, you can ignore this email.", ct);
                 }
                 catch (Exception) { /* Nothing to tell the visitor either way. */ }
             return same;

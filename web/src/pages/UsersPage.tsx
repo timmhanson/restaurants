@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api } from '../api/client'
 import type { Permission, PermissionInfo, RestaurantDto, Role, UserDto, UserRequest } from '../api/types'
+import { signsInWith } from '../api/logins'
 import { useAuth } from '../auth/AuthContext'
 import { ROLE_HELP, roleTitle } from '../auth/roles'
 import { Alert, Badge, Confirm, Empty, Field, Modal, RoleBadge, Spinner, fmtDateTime } from '../components/ui'
@@ -134,7 +135,7 @@ export default function UsersPage() {
                   <td>
                     <strong>{u.displayName}</strong> {u.id === me?.id && <Badge kind="accent">you</Badge>}{' '}
                     {!u.isActive && <Badge kind="danger">suspended</Badge>} {u.mustChangePassword && <Badge kind="warn" title="Must pick a new password at next login">password reset</Badge>}
-                    <div className="muted" style={{ fontSize: '0.8rem' }}>{u.username}{u.email ? ` · ${u.email}` : ''}</div>
+                    <div className="muted" style={{ fontSize: '0.8rem' }}>{signsInWith(u)}</div>
                   </td>
                   <td>
                     <RoleBadge role={u.role} />
@@ -274,7 +275,7 @@ export default function UsersPage() {
           danger
           busy={busy}
           confirmLabel="Remove"
-          message={`Remove ${removing.displayName} (${removing.username}) for good? They are taken off every restaurant and the username is freed. Their past entries and audit history are kept. To block someone temporarily, use Suspend instead.`}
+          message={`Remove ${removing.displayName} (${signsInWith(removing)}) for good? They are taken off every restaurant and what they signed in with is freed. Their past entries and audit history are kept. To block someone temporarily, use Suspend instead.`}
           onCancel={() => setRemoving(null)}
           onConfirm={() => void remove()}
         />
@@ -367,6 +368,10 @@ function UserModal({ user, restaurants, catalog, canSetPermissions, myRole, owne
   // A new login starts with no kind chosen, so a shared team login is never created as a manager by accident.
   const [rolePicked, setRolePicked] = useState(Boolean(user))
   const hasEmail = Boolean(v.email?.trim())
+  // People sign in with their email address and are never asked for a username. Only a shared team login, which
+  // has no address, is given a login name.
+  const team = v.role === 'TeamMember'
+  const typedUsername = (v.username ?? '').trim()
   const showWaive = canWaive(myRole) && v.role !== 'TeamMember' && hasEmail && Boolean(v.password) && (!user || user.id !== meId)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -391,14 +396,17 @@ function UserModal({ user, restaurants, catalog, canSetPermissions, myRole, owne
     setBusy(true)
     try {
       // For an Investment Group Administrator the restaurants are the ones they also own.
-      const body: UserRequest = { ...v, email: v.email || null, password: v.password || null, restaurantIds: v.role === 'SuperAdmin' ? [] : v.restaurantIds }
+      const body: UserRequest = {
+        ...v, username: team ? typedUsername || null : null, email: v.email || null, password: v.password || null,
+        restaurantIds: v.role === 'SuperAdmin' ? [] : v.restaurantIds,
+      }
       if (user) await api.put(`/users/${user.id}`, body)
       else await api.post('/users', body)
       onSaved(
         user
           ? `${v.displayName} was updated.${v.password && user.role !== 'TeamMember' && user.id !== meId && v.requirePasswordChange ? ' They must choose a new password at next login.' : ''}`
           : v.role === 'TeamMember'
-            ? `Team login "${v.username}" created. Share the username and password with the crew at the restaurant.`
+            ? `Team login "${v.username}" created. Share the login name and password with the crew at the restaurant.`
             : v.requirePasswordChange
               ? `${v.displayName} was created. They will be asked to choose a new password when they first sign in.`
               : `${v.displayName} was created. They can sign in with the password you set and keep it.`,
@@ -473,23 +481,25 @@ function UserModal({ user, restaurants, catalog, canSetPermissions, myRole, owne
           </Alert>
         )}
         <div className="form-row">
-          <Field label="Username" hint={v.role === 'TeamMember' ? 'e.g. team-joliet' : 'Email address or short name'}>
-            <input value={v.username} onChange={(e) => setV((s) => ({ ...s, username: e.target.value }))} required minLength={3} autoComplete="off" />
-          </Field>
+          {team && (
+            <Field label="Team login name" hint="e.g. team-joliet. The crew signs in with it.">
+              <input value={v.username ?? ''} onChange={(e) => setV((s) => ({ ...s, username: e.target.value }))} required minLength={3} autoComplete="off" />
+            </Field>
+          )}
           <Field label="Display name" hint={v.role === 'TeamMember' ? 'e.g. Joliet crew' : undefined}>
             <input value={v.displayName} onChange={(e) => setV((s) => ({ ...s, displayName: e.target.value }))} required />
           </Field>
         </div>
         <div className="form-row">
-          <Field label={v.role === 'TeamMember' ? 'Email (optional)' : 'Email'} hint={v.role === 'TeamMember' ? undefined : 'Needed for them to change their own password.'}>
-            <input type="email" value={v.email ?? ''} onChange={(e) => setV((s) => ({ ...s, email: e.target.value }))} autoComplete="off" />
+          <Field label={team ? 'Email (optional)' : 'Email'} hint={team ? undefined : 'They sign in with it, and codes to change their password go to it.'}>
+            <input type="email" value={v.email ?? ''} onChange={(e) => setV((s) => ({ ...s, email: e.target.value }))} autoComplete="off" required={!team && !(user && !user.email)} maxLength={100} />
           </Field>
           <Field
             label={user ? 'New password (leave blank to keep)' : 'Password'}
             hint={
               v.role === 'TeamMember'
                 ? 'Shared with the crew; they will not be asked to change it.'
-                : !hasEmail
+                : !hasEmail && user
                   ? 'With no email they keep this password (a new one needs a code sent by email).'
                   : v.requirePasswordChange || !canWaive(myRole)
                     ? 'They must change it at their next sign-in.'

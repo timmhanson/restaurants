@@ -35,7 +35,8 @@ export interface LoginResponse {
 }
 
 export interface UserRequest {
-  username: string
+  /** Only a shared team login needs one. Left out for a person, who signs in with their email address. */
+  username?: string | null
   displayName: string
   email?: string | null
   password?: string | null

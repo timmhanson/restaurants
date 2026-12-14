@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api/client'
 import type { DirectoryRestaurant, SystemPerson, UserDto } from '../api/types'
+import { signsInWith } from '../api/logins'
 import { MapRestaurantsModal, ResetPasswordModal } from '../pages/UsersPage'
 import { Alert, Badge, Confirm, Empty, RoleBadge, Spinner, fmtDateTime } from './ui'
 
@@ -75,7 +76,7 @@ export default function GroupPeoplePanel({ groupId, groupName, onOpenInGroup, on
                 <tr key={u.id} className={u.isActive ? '' : 'inactive'}>
                   <td>
                     <strong>{u.displayName}</strong>
-                    <div className="muted small">{u.username}{u.email && u.email !== u.username ? ` · ${u.email}` : ''}</div>
+                    <div className="muted small">{signsInWith(u)}</div>
                   </td>
                   <td>
                     <RoleBadge role={u.role} />

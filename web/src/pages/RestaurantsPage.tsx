@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api } from '../api/client'
 import type { Permission, PermissionInfo, RestaurantDto, RestaurantRequest, Role, StaffMember, StaffResponse, UserDto, UserRequest, SetBy } from '../api/types'
+import { signsInWith } from '../api/logins'
 import { useAuth } from '../auth/AuthContext'
 import { Alert, Badge, Confirm, Empty, Field, Modal, Spinner } from '../components/ui'
 
@@ -247,7 +248,7 @@ function StaffModal({ restaurant, onClose, onSaved }: { restaurant: RestaurantDt
                 <input type="checkbox" checked={selected.has(m.id)} disabled={locked} onChange={() => toggle(m)} />
                 <span>
                   <strong>{m.displayName}</strong> {isMe && <Badge kind="accent">you</Badge>} {!m.isActive && <Badge kind="neutral">inactive</Badge>}
-                  <div className="sub">{m.username}{m.email && m.email !== m.username ? ` · ${m.email}` : ''}</div>
+                  <div className="sub">{signsInWith({ ...m, role })}</div>
                   {role === 'Manager' && (
                     <div className="sub">{m.permissionNames.length ? m.permissionNames.map(pretty).join(', ') : 'Enter cards only'}</div>
                   )}
@@ -309,7 +310,7 @@ function StaffModal({ restaurant, onClose, onSaved }: { restaurant: RestaurantDt
                     <input type="checkbox" checked={selected.has(m.id)} disabled={!canManage} onChange={() => toggle(m)} />
                     <span>
                       <strong>{m.displayName}</strong> {m.id === user?.id && <Badge kind="accent">you</Badge>} {!m.isActive && <Badge kind="neutral">inactive</Badge>}
-                      <div className="sub">{m.username}{m.email && m.email !== m.username ? ` · ${m.email}` : ''} · Investment Group Administrator</div>
+                      <div className="sub">{signsInWith(m)} · Investment Group Administrator</div>
                       {m.otherRestaurants.length > 0 && <div className="sub">Also an owner of {m.otherRestaurants.join(', ')}</div>}
                     </span>
                   </label>
@@ -356,7 +357,8 @@ function QuickAddUser({ role, restaurant, catalog, onCancel, onCreated }: {
     setError(null)
     try {
       const body: UserRequest = {
-        username: v.username,
+        // A person signs in with their email address; only the shared team login has a username.
+        username: role === 'TeamMember' ? v.username : null,
         displayName: v.displayName,
         email: v.email || null,
         password: v.password,
@@ -379,12 +381,11 @@ function QuickAddUser({ role, restaurant, catalog, onCancel, onCreated }: {
       {error && <Alert kind="error">{error}</Alert>}
       <div className="form-row">
         <Field label="Display name"><input value={v.displayName} onChange={(e) => setV({ ...v, displayName: e.target.value })} required autoFocus /></Field>
-        <Field label="Username" hint={role === 'TeamMember' ? undefined : 'Email address or short name'}><input value={v.username} onChange={(e) => setV({ ...v, username: e.target.value })} required minLength={3} autoComplete="off" /></Field>
+        {role === 'TeamMember'
+          ? <Field label="Team login name" hint="The crew signs in with it."><input value={v.username} onChange={(e) => setV({ ...v, username: e.target.value })} required minLength={3} autoComplete="off" /></Field>
+          : <Field label="Email" hint="They sign in with it."><input type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} required maxLength={100} autoComplete="off" /></Field>}
       </div>
       <div className="form-row">
-        {role !== 'TeamMember' && (
-          <Field label="Email" hint="Needed to change their own password."><input type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} autoComplete="off" /></Field>
-        )}
         <Field label={role === 'TeamMember' ? 'Shared password' : 'Temporary password'} hint={role === 'TeamMember' ? 'Give this to the crew.' : 'They choose their own at first login.'}>
           <input type="password" value={v.password} onChange={(e) => setV({ ...v, password: e.target.value })} required minLength={8} autoComplete="new-password" />
         </Field>

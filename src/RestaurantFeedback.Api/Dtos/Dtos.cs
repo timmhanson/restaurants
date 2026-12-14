@@ -40,7 +40,11 @@ public record UserDto(
 
 public class UserRequest
 {
-    [Required, MinLength(3), MaxLength(100)] public string Username { get; set; } = "";
+    /// <summary>
+    /// A shared team login's login name. Left empty for a person: they sign in with their email address
+    /// (Services.Logins), and no screen asks for a username.
+    /// </summary>
+    [MaxLength(100)] public string? Username { get; set; }
     [Required, MaxLength(200)] public string DisplayName { get; set; } = "";
     [EmailAddress] public string? Email { get; set; }
     /// <summary>Required on create, optional on update.</summary>
@@ -148,7 +152,7 @@ public class RestaurantRequest
     public bool? MailOn { get; set; }
     public bool? MailLive { get; set; }
     public bool IsActive { get; set; } = true;
-    /// <summary>Group creation only: usernames of the new owners who own this restaurant. Null means all of them.</summary>
+    /// <summary>Group creation only: what the new owners who own this restaurant sign in with (their email address, or username). Null means all of them.</summary>
     public string[]? OwnerUsernames { get; set; }
 }
 
