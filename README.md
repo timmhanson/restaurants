@@ -942,8 +942,12 @@ between searches in milliseconds. The output is git-ignored.
 
 Configuration keys (App Service settings use `__` as the separator): `ConnectionStrings__Default`,
 `Jwt__Key`, `Storage__AccountUrl` (managed identity) or `Storage__ConnectionString`,
-`Email__ConnectionString` + `Email__Sender` (Azure Communication Services; the sender is the
-`DoNotReply@<id>.azurecomm.net` address of the Azure-managed domain), and the `Seed__*` values for the
+`Email__ConnectionString` + `Email__Sender` (Azure Communication Services; the sender is
+`DoNotReply@nextoneonus.com`, a domain of the site's own added to the email service and linked to it. It depends on
+four DNS records at GoDaddy that must stay: the `ms-domain-verification` and `v=spf1 include:spf.protection.outlook.com -all`
+TXT records on `@`, and the `selector1-azurecomm-prod-net._domainkey` and `selector2-azurecomm-prod-net._domainkey`
+CNAMEs. The Azure-managed `DoNotReply@<id>.azurecomm.net` address is still linked as a fallback, but mail from it
+tends to land in Spam), and the `Seed__*` values for the
 first super admin, group, restaurant and owner.
 
 Azure resources: `rg-restaurant-feedback` holds the B1 plan + web app, the storage account, and the
