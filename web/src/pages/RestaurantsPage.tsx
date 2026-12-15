@@ -4,8 +4,8 @@ import type { Permission, PermissionInfo, RestaurantDto, RestaurantRequest, Role
 import { signsInWith } from '../api/logins'
 import { useAuth } from '../auth/AuthContext'
 import { Alert, Badge, Confirm, Empty, Field, Modal, Spinner } from '../components/ui'
+import { permissionName as pretty } from '../api/permissionNames'
 
-const pretty = (p: string) => p.replace(/([A-Z])/g, ' $1').trim()
 const address = (r: RestaurantDto) => [r.streetAddress, [r.city, r.state].filter(Boolean).join(', '), r.zip].filter(Boolean).join(' · ')
 
 export default function RestaurantsPage() {

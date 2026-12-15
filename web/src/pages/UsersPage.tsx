@@ -5,6 +5,7 @@ import { signsInWith } from '../api/logins'
 import { useAuth } from '../auth/AuthContext'
 import { ROLE_HELP, roleTitle } from '../auth/roles'
 import { Alert, Badge, Confirm, Empty, Field, Modal, RoleBadge, Spinner, fmtDateTime } from '../components/ui'
+import { permissionName as pretty } from '../api/permissionNames'
 
 const groupWideRole = (r: Role) => r === 'SuperAdmin' || r === 'GroupAdmin'
 
@@ -338,7 +339,6 @@ export function MapRestaurantsModal({ user, restaurants, ownerScoped, onClose, o
   )
 }
 
-const pretty = (p: string) => p.replace(/([A-Z])/g, ' $1').trim()
 
 function UserModal({ user, restaurants, catalog, canSetPermissions, myRole, ownerScoped, restaurantName, meId, onClose, onSaved }: {
   user: UserDto | null

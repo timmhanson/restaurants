@@ -1,8 +1,8 @@
 import type { PermissionRules, PermissionState } from '../api/types'
+import { permissionName as pretty } from '../api/permissionNames'
 
 export interface PermissionChange { name: string; owners?: string; managers?: string }
 
-const pretty = (p: string) => p.replace(/([A-Z])/g, ' $1').trim()
 
 /**
  * What owners and managers may do in an investment group, one permission to a row. The same table serves both
