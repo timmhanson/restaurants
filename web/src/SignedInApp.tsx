@@ -31,6 +31,7 @@ import RestaurantsPage from './pages/RestaurantsPage'
 import SecurityPage from './pages/SecurityPage'
 import PermissionsPage from './pages/PermissionsPage'
 import FollowUpPage from './pages/FollowUpPage'
+import HelpPage from './pages/HelpPage'
 import WelcomePage from './pages/WelcomePage'
 import SettingsPage from './pages/SettingsPage'
 import SystemStatusPage from './pages/SystemStatusPage'
@@ -94,6 +95,7 @@ export default function SignedInApp() {
         <Route path="/enter" element={<Guard home={home} allow={inGroup}><EnterCardPage /></Guard>} />
         <Route path="/welcome" element={<Guard home={home} allow={inGroup}><WelcomePage /></Guard>} />
         <Route path="/password" element={<ChangePasswordPage />} />
+        <Route path="/help" element={<HelpPage />} />
         <Route path="/v/:code" element={<VerifyCardPage />} />
         <Route path="/print" element={<Guard home={home} allow={inGroup && perm('MarkResponded') && perm('ViewComments')}><PrintCenterPage /></Guard>} />
         <Route path="/mail-cards" element={<Guard home={home} allow={inGroup && perm('MarkResponded') && perm('ViewComments')}><MailCardsPage /></Guard>} />

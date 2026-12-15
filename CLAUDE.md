@@ -17,7 +17,7 @@ See README.md for the architecture, roles and deployment.
 - **Reports for System Administrators must filter by investment group and/or restaurant.** When a feature adds
   data worth reporting on, add it to `GET /api/system/reports` and the Reports page.
 - **System Administrators oversee the site, not restaurants.** Their menu (Overview, Investment groups,
-  Restaurants, People, Requests, New Group Defaults, Reports, Billing, Mailing History, Activity log, Audit log, Marketing (Culver's Locations), Security, Connected Systems, System status) is entirely
+  Restaurants, People, Requests, New Group Defaults, Reports, Billing, Mailing History, Activity log, Audit log, Marketing (Culver's Locations), Security, Connected Systems, System status, and Help at the bottom) is entirely
   their own. Accounts for outside services the whole site uses are entered on Connected Systems. Never
   show them restaurant-level screens unless they chose "Impersonate" (once called "View as admin"); the one exception is a
   scanned card (`/v/…`), which shows a System Administrator any card from any group, to look at only, with an audit row. Put new site-wide features in that area
@@ -153,6 +153,15 @@ See README.md for the architecture, roles and deployment.
   has their password reset by the level above. Never make a signed-in step depend on email arriving.
 - **The name is "Next One On Us"**, with "A Granary Software, LLC company" under it (`Brand.tsx`): use the component,
   never a hand-written title.
+- **Help is the question mark at the bottom of everyone's menu** (`HelpPage`, `/help`): the two-minute tour and short
+  answers to "how do I…". Each person sees only the topics for what they may do (`has(...)`), so nothing in Help points
+  at a screen they cannot open; a System Administrator's own Help says what groups see instead. Help says no amounts
+  (a price is on the screen where it is confirmed) and, like every screen a group reads, never names the companies the
+  site uses. When a feature adds something people must learn, or changes how a screen in a topic works, change the topic.
+- **The tour is filmed on made-up data, never on live** (`TrainingVideo`, made by `tools/training-video` from the local
+  test copy's Lakeside Restaurants; see its README). It shows no amounts and no company names, stays positive about
+  guests, and runs two minutes. New groups are asked to play it on their welcome screens, never made to. If a screen it
+  shows changes enough that the film is no longer true, make it again.
 - **Every screen must read well on a phone** (390 pixels wide): nothing spills past the edge, fields to fill in or choose
   from take the whole width, and buttons drop below their text rather than squeeze it.
 - **Caching:** API responses and pages are `no-store`; only `/assets/*` is cached. Keep it that way so users

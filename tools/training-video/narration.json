@@ -1,0 +1,50 @@
+{
+  "voice": "Samantha",
+  "rate": 172,
+  "length": 120,
+  "scenes": [
+    { "id": "title", "lines": [
+      "Welcome to Next One On Us.",
+      { "text": "In the next two minutes, you'll see how a guest's comment becomes a coupon card in their mailbox, and a reason to come back.",
+        "cues": ["a guest's comment", "a coupon card", "a reason to come back"] }
+    ] },
+    { "id": "steps", "air": 1, "lines": [
+      { "text": "It works in four steps. Enter the card. Send it. Follow up. And welcome the guest back.",
+        "cues": ["Enter the card", "Send it", "Follow up", "And welcome"] }
+    ] },
+    { "id": "enter", "lines": [
+      "Step one: Enter Card.",
+      "When a guest calls, writes, or tells someone at the counter about their visit, type it in.",
+      { "text": "Say how the comment came in, choose what you're offering, and add the guest's name and mailing address.",
+        "cues": ["Say how", "choose what", "and add the guest"] },
+      { "text": "Then pick the restaurant, the visit date, and what happened.", "cues": ["Then pick", "and what happened"] },
+      { "text": "Press Save card, and the guest is on your list.", "cues": ["Press Save", "and the guest"] }
+    ] },
+    { "id": "send", "lines": [
+      "Step two: send the card.",
+      "Print Cards lists every card that hasn't gone out yet.",
+      { "text": "Choose Mailed for you, and each card is printed and mailed, with nothing for you to print.", "cues": ["Choose Mailed", "and each card"] },
+      { "text": "Or choose Stamps by hand, print the cards yourself, and add a stamp.", "cues": ["Or choose", "print the cards", "and add a stamp"] },
+      { "text": "Every card carries your restaurant's name, the offer, and a code of its own.", "cues": ["your restaurant's name", "the offer", "and a code"] }
+    ] },
+    { "id": "follow", "lines": [
+      "Step three: follow up.",
+      "Sending a card is not the same as replying to the guest.",
+      { "text": "Follow Up shows who still needs a reply, and who to call to check that their card arrived.", "cues": ["who still needs", "and who to call"] },
+      "The red numbers in the menu are what is waiting."
+    ] },
+    { "id": "welcome", "lines": [
+      "Step four: welcome them back.",
+      { "text": "When the guest brings the card in, scan its code with a phone.", "cues": ["scan its code"] },
+      { "text": "You'll see that the card is genuine and what it's good for. Mark it redeemed, and it can't be used twice.", "cues": ["You'll see", "Mark it redeemed", "and it can't"] }
+    ] },
+    { "id": "reports", "lines": [
+      "All Comments keeps every card, to search and correct.",
+      { "text": "Analytics shows what comes up most, where, and how quickly guests are answered.", "cues": ["what comes up", "and how quickly"] }
+    ] },
+    { "id": "close", "lines": [
+      "That's the whole loop.",
+      { "text": "Whenever you need a hand, Help is the question mark at the bottom of the menu.", "cues": ["Help is"] }
+    ] }
+  ]
+}

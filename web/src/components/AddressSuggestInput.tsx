@@ -33,6 +33,7 @@ export default function AddressSuggestInput({ value, city, state, zip, restauran
   // The street as it was filled in by a pick, so the box does not offer the same address straight back.
   const picked = useRef<string | null>(null)
   const typing = useRef(false)
+  const box = useRef<HTMLInputElement>(null)
   const listId = useId()
 
   useEffect(() => {
@@ -49,7 +50,9 @@ export default function AddressSuggestInput({ value, city, state, zip, restauran
           if (mine !== asked.current) return
           setOffered(r.available ? r.suggestions : [])
           setActive(-1)
-          setOpen(r.available && r.suggestions.length > 0)
+          // Only while the street is still being typed: an answer that comes back after the person has moved on
+          // (or after they chose the restaurant) must not open a list over the fields below.
+          setOpen(r.available && r.suggestions.length > 0 && document.activeElement === box.current)
         })
         .catch(() => { if (mine === asked.current) setOffered([]) })
     }, 300)
@@ -72,6 +75,7 @@ export default function AddressSuggestInput({ value, city, state, zip, restauran
   return (
     <span className="suggest" data-no-track>
       <input
+        ref={box}
         value={value}
         autoComplete="off"
         role="combobox"

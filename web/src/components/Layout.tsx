@@ -149,6 +149,11 @@ export default function Layout() {
               </NavLink>
             </Fragment>
           ))}
+        {/* Help sits at the bottom of the menu for everyone, whatever else their menu holds. */}
+        <NavLink to="/help" title="Help" className={({ isActive }) => `nav-help${isActive ? ' active' : ''}`}>
+          <span className="nav-help-mark" aria-hidden="true">?</span>
+          Help
+        </NavLink>
       </nav>
       <main className="content">
         <SetupNotice state={setUp} />

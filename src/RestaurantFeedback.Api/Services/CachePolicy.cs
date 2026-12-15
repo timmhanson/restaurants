@@ -21,8 +21,20 @@ public static class CachePolicy
         return Convert.ToHexString(SHA256.HashData(stream))[..12].ToLowerInvariant();
     }
 
+    /// <summary>
+    /// The kinds of file the site serves. The built-in list has no captions file (.vtt), and a kind it does not
+    /// know is answered "not found", so the two-minute tour under Help would play without its captions.
+    /// </summary>
+    public static FileExtensionContentTypeProvider FileTypes()
+    {
+        var types = new FileExtensionContentTypeProvider();
+        types.Mappings[".vtt"] = "text/vtt";
+        return types;
+    }
+
     public static StaticFileOptions StaticFiles() => new()
     {
+        ContentTypeProvider = FileTypes(),
         OnPrepareResponse = ctx =>
         {
             var headers = ctx.Context.Response.Headers;

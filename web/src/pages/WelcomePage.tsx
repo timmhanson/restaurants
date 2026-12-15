@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { GroupSettings, Onboarding, RestaurantDto } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import TrainingVideo from '../components/TrainingVideo'
 import { onboardingChanged } from '../components/SetupNotice'
 import { Alert, Badge, Field, Spinner, fmtDateTime } from '../components/ui'
 import SourcesEditor from '../components/SourcesEditor'
@@ -104,6 +105,8 @@ export default function WelcomePage() {
           </div>
           {o.status !== 'done' && <p className="muted small" style={{ marginBottom: 0 }}>Either way, nothing is locked. Set-up waits for you under Getting Started in the menu.</p>}
         </div>
+
+        <WatchFirst where="Getting Started" done={o.status === 'done'} />
 
         <h2 className="section-head">How it works</h2>
         <div className="grid grid-4 welcome-tour">
@@ -213,6 +216,26 @@ export default function WelcomePage() {
   )
 }
 
+/** The two-minute tour on a welcome screen: the player, and a few words asking for it to be played first. */
+function WatchFirst({ where, done = false }: { where: string; done?: boolean }) {
+  return (
+    <div className="panel welcome-video">
+      <TrainingVideo where={where} />
+      <div>
+        <h2>{done ? 'The two-minute tour' : 'Start here: watch the two-minute tour'}</h2>
+        <p>
+          {done
+            ? 'How a guest’s comment becomes a coupon card in their mailbox, and a reason to come back.'
+            : 'Press play before anything else. In two minutes you will see how a guest’s comment becomes a coupon card in their mailbox, and a reason to come back.'}
+        </p>
+        <p className="muted small" style={{ marginBottom: 0 }}>
+          You can watch it again any time: it is under <Link to="/help">Help</Link>, the question mark at the bottom of the menu.
+        </p>
+      </div>
+    </div>
+  )
+}
+
 /**
  * The welcome for one person: who they are here, and a card for each thing they can do, which depends on their
  * role and what they have been allowed. "Got it" records that they have seen it, so it is not shown again.
@@ -257,6 +280,8 @@ function PersonalTour({ steps }: { steps: boolean }) {
         </div>
         <p className="muted small" style={{ marginBottom: 0 }}>This welcome is shown once. Everything on it is in the menu on the left.</p>
       </div>
+
+      <WatchFirst where="Welcome" />
 
       <h2 className="section-head">What you can do</h2>
       <div className="grid grid-4 welcome-tour">

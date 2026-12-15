@@ -645,6 +645,29 @@ and leaves it due. No follow-up is asked for once the coupon is redeemed.
 reason). Analytics, the export and the System Administrator's reports show cards printed, guests followed
 up with, coupons redeemed, postage bought, and cards mailed with their cost and the site's fee.
 
+## Help and the two-minute tour
+
+Everyone's menu ends with a small question mark, **Help** (`/help`, `web/src/pages/HelpPage.tsx`). It holds:
+
+- **The two-minute tour**: a narrated film of one made-up guest's card going through the four steps (Enter Card, send
+  it, follow up, welcome them back), then the reports and where Help is. It plays in the page
+  (`web/src/components/TrainingVideo.tsx`): a picture with one large Play button, then the browser's own player with
+  captions. Nothing of the film is downloaded until Play is pressed, and its files are under `/assets/`, so they are
+  cached like the rest of the site's code.
+- **How do I…**: short answers by task (entering a card, sending cards, following up, a guest bringing a card in,
+  finding and correcting a comment, analytics, people and restaurants, card design, settings and permissions, billing,
+  passwords, and what to do when something is missing), with a search box. Each person sees only the topics for what
+  they are allowed to do, with buttons to the screens.
+
+New groups are asked to play the tour first: it sits under the greeting on Getting Started (a new group's
+administrator) and on the one-time welcome owners and managers see. It is an invitation; nothing waits on it.
+
+A System Administrator's own Help shows the tour and says what groups see; to read the topics as a group does, open a
+group with Impersonate.
+
+The film is made by `tools/training-video` (see its README) from the local test copy's made-up group, with nothing to
+install: Chrome, the Mac's own voice, Node and Swift. It shows no prices and names none of the companies the site uses.
+
 ## The public site: home, Prices, Privacy, Contact, creating an account
 
 The product is called **Next One On Us** ("A Granary Software, LLC company" in small grey print under the name, where the
@@ -896,6 +919,9 @@ It asks culvers.com the same question its "Find a Location" page asks (`/api/loc
 across the country because one answer holds at most 100 restaurants, then checks the result against the
 restaurant pages in the site's sitemap. `--json file` writes the same rows as JSON; `--delay 250` is the pause
 between searches in milliseconds. The output is git-ignored.
+
+`tools/training-video` makes the two-minute tour under Help from the local test copy's made-up group. Its own README
+says how to make it again.
 
 ## Deploy
 

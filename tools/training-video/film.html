@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How Next One On Us works: the film</title>
+<style>
+  html, body { margin: 0; background: #000; }
+  body { font-family: -apple-system, 'SF Pro Display', 'SF Pro Text', system-ui, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; color: #fff;
+    background: radial-gradient(1200px 700px at 78% 12%, rgba(64, 140, 220, 0.38), transparent 70%), linear-gradient(135deg, #081b36 0%, #0b2f5e 55%, #064f95 100%); }
+  .layer { position: absolute; inset: 0; opacity: 0; }
+  .abs { position: absolute; }
+
+  /* ---- title ---- */
+  #lockup { position: absolute; left: 0; right: 0; top: 330px; text-align: center; transform-origin: 50% 0; }
+  #lockup svg { width: 150px; height: 150px; border-radius: 36px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35); }
+  #lockup h1 { margin: 34px 0 0; font-size: 104px; font-weight: 700; letter-spacing: -2px; }
+  #lockup p { margin: 14px 0 0; font-size: 40px; font-weight: 400; color: #bcd6f3; }
+  .tiles { position: absolute; left: 150px; right: 150px; top: 520px; display: flex; justify-content: space-between; align-items: center; }
+  .tile { width: 440px; height: 330px; border-radius: 28px; background: rgba(255, 255, 255, 0.09); border: 1.5px solid rgba(255, 255, 255, 0.2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
+  .tile svg { width: 150px; height: 150px; }
+  .tile span { font-size: 36px; font-weight: 600; text-align: center; line-height: 1.2; padding: 0 20px; }
+  .arrow { width: 90px; height: 60px; }
+
+  /* ---- four steps ---- */
+  #stepsHead { position: absolute; left: 0; right: 0; top: 185px; text-align: center; font-size: 68px; font-weight: 700; letter-spacing: -1px; }
+  .steps { position: absolute; left: 110px; right: 110px; top: 375px; display: flex; justify-content: space-between; }
+  .step { width: 395px; height: 480px; border-radius: 28px; background: rgba(255, 255, 255, 0.09); border: 1.5px solid rgba(255, 255, 255, 0.2); padding: 40px 34px; box-sizing: border-box; }
+  .step b { display: flex; align-items: center; justify-content: center; width: 96px; height: 96px; border-radius: 50%; background: #ffd23f; color: #0b2545; font-size: 54px; font-weight: 800; }
+  .step h2 { margin: 40px 0 14px; font-size: 46px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.1; }
+  .step p { margin: 0; font-size: 31px; line-height: 1.3; color: #c9def5; }
+
+  /* ---- a screen of the site ---- */
+  #chip { position: absolute; left: 80px; top: 34px; display: flex; align-items: center; gap: 22px; height: 64px; }
+  #chip i { font-style: normal; font-size: 25px; font-weight: 800; letter-spacing: 2px; padding: 9px 20px; border-radius: 999px; background: #ffd23f; color: #0b2545; }
+  #chip strong { font-size: 46px; font-weight: 700; letter-spacing: -0.5px; }
+  #pips { position: absolute; right: 80px; top: 38px; display: flex; gap: 14px; }
+  #pips span { width: 54px; height: 54px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 700; border: 2px solid rgba(255, 255, 255, 0.4); color: rgba(255, 255, 255, 0.6); box-sizing: border-box; }
+  #pips span.on { background: #ffd23f; border-color: #ffd23f; color: #0b2545; }
+  #pips span.done { background: rgba(255, 255, 255, 0.92); border-color: transparent; color: #0b2f5e; }
+  #window { position: absolute; left: 80px; top: 124px; width: 1760px; height: 880px; border-radius: 20px; overflow: hidden; background: #f4f6f9; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.12); }
+  #window canvas { position: absolute; left: 0; top: 0; }
+  #over { position: absolute; inset: 0; }
+  .ring { position: absolute; border: 5px solid #ffd23f; border-radius: 14px; box-shadow: 0 0 0 3px rgba(11, 37, 69, 0.55), 0 0 34px rgba(255, 210, 63, 0.75); box-sizing: border-box; }
+  .ring em { position: absolute; left: -5px; white-space: nowrap; font-style: normal; font-size: 27px; font-weight: 700; padding: 7px 16px; border-radius: 10px; background: #ffd23f; color: #0b2545; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+  .ring em.top { bottom: calc(100% + 12px); }
+  .ring em.bottom { top: calc(100% + 12px); }
+  .ring em.right { left: calc(100% + 14px); top: 50%; transform: translateY(-50%); }
+  #cursor { position: absolute; width: 46px; height: 46px; margin: -4px 0 0 -6px; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45)); }
+  #ripple { position: absolute; width: 0; height: 0; border-radius: 50%; border: 5px solid #ffd23f; box-sizing: border-box; }
+  #beat { position: absolute; left: 0; right: 0; top: 1010px; height: 70px; display: flex; align-items: center; justify-content: center; font-size: 36px; font-weight: 600; letter-spacing: 0.1px; }
+  #beat b { color: #ffd23f; font-weight: 700; }
+
+  /* ---- the card itself ---- */
+  #cards { position: absolute; inset: 0; background: rgba(8, 27, 54, 0.9); }
+  .card { position: absolute; border-radius: 12px; overflow: hidden; background-color: #fff; box-shadow: 0 26px 60px rgba(0, 0, 0, 0.5); background-repeat: no-repeat; }
+  .cardlabel { position: absolute; font-size: 28px; font-weight: 600; color: #c9def5; text-align: center; }
+
+  /* ---- the phone ---- */
+  #phone { position: absolute; left: 1250px; top: 132px; width: 430px; height: 860px; border-radius: 56px; background: #0c0f14; padding: 16px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 0 0 2px #2a3140; }
+  #phone canvas { border-radius: 42px; display: block; }
+  #phoneOver { position: absolute; left: 16px; top: 16px; width: 430px; height: 860px; border-radius: 42px; overflow: hidden; }
+  #finder { position: absolute; inset: 0; background: #1b2330; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; }
+  #finder .qrbox { position: relative; width: 250px; height: 250px; background: #fff; border-radius: 10px; padding: 14px; box-sizing: border-box; }
+  #finder .qrbox img { width: 100%; height: 100%; display: block; }
+  #finder .corner { position: absolute; width: 54px; height: 54px; border: 6px solid #ffd23f; }
+  #finder .scanline { position: absolute; left: 70px; right: 70px; height: 4px; background: #ffd23f; box-shadow: 0 0 18px #ffd23f; border-radius: 2px; }
+  #finder span { font-size: 27px; font-weight: 600; color: #dbe7f6; }
+  #bigcard { position: absolute; left: 150px; top: 250px; }
+  #stamp { position: absolute; left: 360px; top: 470px; padding: 14px 34px; border: 8px solid #1d7f4a; border-radius: 14px; color: #1d7f4a; background: rgba(255, 255, 255, 0.92); font-size: 64px; font-weight: 800; letter-spacing: 4px; transform: rotate(-9deg); }
+
+  /* ---- the loop ---- */
+  #loopHead { position: absolute; left: 0; right: 0; top: 170px; text-align: center; font-size: 76px; font-weight: 700; letter-spacing: -1px; }
+  .loop { position: absolute; left: 150px; right: 150px; top: 430px; display: flex; justify-content: space-between; align-items: center; }
+  .node { width: 330px; height: 250px; border-radius: 26px; background: rgba(255, 255, 255, 0.1); border: 1.5px solid rgba(255, 255, 255, 0.22); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; }
+  .node b { display: flex; align-items: center; justify-content: center; width: 78px; height: 78px; border-radius: 50%; background: #ffd23f; color: #0b2545; font-size: 44px; font-weight: 800; }
+  .node span { font-size: 35px; font-weight: 650; }
+  #loopBack { position: absolute; left: 300px; top: 690px; width: 1320px; height: 150px; }
+  #endcard { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; background: linear-gradient(135deg, #0a2242 0%, #0b2f5e 60%, #07478a 100%); }
+  #endcard svg { width: 120px; height: 120px; border-radius: 28px; }
+  #endcard h2 { margin: 0; font-size: 80px; font-weight: 700; letter-spacing: -1.5px; }
+  #endcard p { margin: 0; font-size: 40px; color: #c9def5; display: flex; align-items: center; gap: 18px; }
+  #endcard p i { font-style: normal; display: inline-flex; align-items: center; justify-content: center; width: 58px; height: 58px; border: 4px solid #ffd23f; color: #ffd23f; border-radius: 50%; font-weight: 800; font-size: 36px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="layer" id="sTitle">
+    <div id="lockup">
+      <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#005daa"/><rect x="5.5" y="9" width="21" height="14" rx="2.5" fill="#fff"/><rect x="19.5" y="11.5" width="4.5" height="5.2" rx=".9" fill="#f59e0b"/><rect x="8" y="12" width="8.5" height="1.7" rx=".85" fill="#005daa"/><rect x="8" y="15.2" width="6" height="1.7" rx=".85" fill="#9db9d6"/><rect x="8" y="18.4" width="10" height="1.7" rx=".85" fill="#9db9d6"/></svg>
+      <h1>Next One On Us</h1>
+      <p>How it works, in two minutes</p>
+    </div>
+    <div class="tiles">
+      <div class="tile" id="tile1">
+        <svg viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 22h72a6 6 0 0 1 6 6v36a6 6 0 0 1-6 6H48L30 86V70H14a6 6 0 0 1-6-6V28a6 6 0 0 1 6-6z"/><path d="M26 40h48M26 54h30" stroke="#ffd23f"/></svg>
+        <span>A guest’s comment</span>
+      </div>
+      <svg class="arrow" id="arrow1" viewBox="0 0 90 60" fill="none" stroke="#ffd23f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 30h70M56 10l22 20-22 20"/></svg>
+      <div class="tile" id="tile2">
+        <svg viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="22" width="84" height="56" rx="7"/><rect x="66" y="32" width="16" height="19" rx="3" fill="#ffd23f" stroke="#ffd23f"/><path d="M20 38h30M20 51h22M20 64h34"/></svg>
+        <span>A coupon card in their mailbox</span>
+      </div>
+      <svg class="arrow" id="arrow2" viewBox="0 0 90 60" fill="none" stroke="#ffd23f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 30h70M56 10l22 20-22 20"/></svg>
+      <div class="tile" id="tile3">
+        <svg viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 44 50 14l38 30"/><path d="M22 40v44h56V40"/><path d="M50 72c-9-6-14-11-14-17a7.5 7.5 0 0 1 14-3.6A7.5 7.5 0 0 1 64 55c0 6-5 11-14 17z" fill="#ffd23f" stroke="#ffd23f"/></svg>
+        <span>A reason to come back</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="layer" id="sSteps">
+    <div id="stepsHead">It works in four steps</div>
+    <div class="steps">
+      <div class="step"><b>1</b><h2>Enter the card</h2><p>Type in what the guest said, and what you are offering.</p></div>
+      <div class="step"><b>2</b><h2>Send it</h2><p>Mailed for you, or printed here with a stamp.</p></div>
+      <div class="step"><b>3</b><h2>Follow up</h2><p>Reply, and check that the card arrived.</p></div>
+      <div class="step"><b>4</b><h2>Welcome them back</h2><p>Scan the card and mark it redeemed.</p></div>
+    </div>
+  </div>
+
+  <div class="layer" id="sScreen">
+    <div id="chip"><i></i><strong></strong></div>
+    <div id="pips"><span>1</span><span>2</span><span>3</span><span>4</span></div>
+    <div id="window">
+      <canvas id="shot" width="1760" height="880"></canvas>
+      <div id="over"></div>
+      <div id="cards" style="opacity:0">
+        <div class="card" id="cardFront"></div>
+        <div class="card" id="cardBack"></div>
+        <div class="cardlabel" id="labelFront">Front</div>
+        <div class="cardlabel" id="labelBack">Back</div>
+        <div id="cardRings"></div>
+      </div>
+      <div id="endcard" style="opacity:0">
+        <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#005daa"/><rect x="5.5" y="9" width="21" height="14" rx="2.5" fill="#fff"/><rect x="19.5" y="11.5" width="4.5" height="5.2" rx=".9" fill="#f59e0b"/><rect x="8" y="12" width="8.5" height="1.7" rx=".85" fill="#005daa"/><rect x="8" y="15.2" width="6" height="1.7" rx=".85" fill="#9db9d6"/><rect x="8" y="18.4" width="10" height="1.7" rx=".85" fill="#9db9d6"/></svg>
+        <h2>Next One On Us</h2>
+        <p><i>?</i> Help is always at the bottom of the menu</p>
+      </div>
+    </div>
+    <div id="ripple"></div>
+    <svg id="cursor" viewBox="0 0 46 46"><path d="M6 4l0 32 9-8 6 14 6-3-6-13 12-1z" fill="#fff" stroke="#0b2545" stroke-width="2.5" stroke-linejoin="round"/></svg>
+    <div id="beat"></div>
+  </div>
+
+  <div class="layer" id="sPhone">
+    <div class="card" id="bigcard"></div>
+    <div class="ring" id="codeRing" style="opacity:0"><em class="bottom">Its own code</em></div>
+    <div id="stamp" style="opacity:0">REDEEMED</div>
+    <div id="phone">
+      <canvas id="phoneShot" width="430" height="860"></canvas>
+      <div id="phoneOver">
+        <div id="finder">
+          <div class="qrbox"><img id="qr" alt="">
+            <div class="corner" style="left:-22px;top:-22px;border-right:0;border-bottom:0;border-radius:14px 0 0 0"></div>
+            <div class="corner" style="right:-22px;top:-22px;border-left:0;border-bottom:0;border-radius:0 14px 0 0"></div>
+            <div class="corner" style="left:-22px;bottom:-22px;border-right:0;border-top:0;border-radius:0 0 0 14px"></div>
+            <div class="corner" style="right:-22px;bottom:-22px;border-left:0;border-top:0;border-radius:0 0 14px 0"></div>
+          </div>
+          <div class="scanline" id="scanline"></div>
+          <span>Point the camera at the code</span>
+        </div>
+        <div class="ring" id="phoneRing" style="opacity:0"></div>
+        <div id="tap" style="position:absolute;border-radius:50%;border:5px solid #ffd23f;box-sizing:border-box;opacity:0"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="layer" id="sLoop">
+    <div id="loopHead">That’s the whole loop</div>
+    <div class="loop">
+      <div class="node"><b>1</b><span>Enter the card</span></div>
+      <svg class="arrow" viewBox="0 0 90 60" fill="none" stroke="#ffd23f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 30h70M56 10l22 20-22 20"/></svg>
+      <div class="node"><b>2</b><span>Send it</span></div>
+      <svg class="arrow" viewBox="0 0 90 60" fill="none" stroke="#ffd23f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 30h70M56 10l22 20-22 20"/></svg>
+      <div class="node"><b>3</b><span>Follow up</span></div>
+      <svg class="arrow" viewBox="0 0 90 60" fill="none" stroke="#ffd23f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 30h70M56 10l22 20-22 20"/></svg>
+      <div class="node"><b>4</b><span>Welcome back</span></div>
+    </div>
+    <svg id="loopBack" viewBox="0 0 1320 150" fill="none" stroke="#ffd23f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path id="loopPath" d="M1300 10v60a60 60 0 0 1-60 60H80a60 60 0 0 1-60-60V24"/><path id="loopTip" d="M2 44l18-22 18 22"/></svg>
+  </div>
+</div>
+<script src="film.js"></script>
+</body>
+</html>
