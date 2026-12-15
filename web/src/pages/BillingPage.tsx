@@ -1,17 +1,17 @@
-import { AiGroupPanel } from '../components/AiAssistant'
 import BillSplitPanel from '../components/BillSplitPanel'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
-import type { BillingActionResult, BillingContact, GroupBilling, Invoice } from '../api/types'
+import type { BillPayer, BillingActionResult, BillingContact, GroupBilling, Invoice } from '../api/types'
 import Stat from '../components/Stat'
 import { Alert, Badge, Confirm, Empty, Field, Spinner, fmtDate, fmtDateTime, fmtDay } from '../components/ui'
 import { INVOICE_STATUS, money } from './SystemBillingPage'
 
 /**
  * Billing, for an investment group: what having cards printed and mailed costs, this month's use against the
- * group's limit, each month by restaurant, the monthly bills, and the payment method they are paid with. Owners see
- * the use of their own restaurants; the group's administrators also see the bills, save a payment method and pay.
+ * group's limit, each month by restaurant, the monthly bills, and the payment methods they are paid with: the
+ * group's, and one of its own for any restaurant's (or set's) bill when the month is split into several. Owners see
+ * the use of their own restaurants; the group's administrators also see the bills, save payment methods and pay.
  */
 export default function BillingPage() {
   const [params, setParams] = useSearchParams()
@@ -22,6 +22,9 @@ export default function BillingPage() {
   const [paying, setPaying] = useState<Invoice | null>(null)
   const [removing, setRemoving] = useState(false)
   const [autoPayAsk, setAutoPayAsk] = useState(false)
+  // The same two questions for one bill's own method.
+  const [removingOwn, setRemovingOwn] = useState<BillPayer | null>(null)
+  const [autoPayOwn, setAutoPayOwn] = useState<BillPayer | null>(null)
   const [open, setOpen] = useState<number | null>(null)
   const finished = useRef(false)
 
@@ -29,12 +32,14 @@ export default function BillingPage() {
     // Back from the payment service's page: read what was saved there, once, and tidy the address.
     const session = params.get('session_id')
     const saved = params.get('saved')
+    // Which bill's own method it was, when it was not the group's.
+    const payer = params.get('payer')
     if (saved && !finished.current) {
       finished.current = true
       setParams({}, { replace: true })
       if (saved === '1' && session) {
         setBusy('finish')
-        api.post<BillingActionResult>('/billing/payment-method/finish', { sessionId: session })
+        api.post<BillingActionResult>(payer && /^\d+$/.test(payer) ? `/billing/payers/${payer}/finish` : '/billing/payment-method/finish', { sessionId: session })
           .then((r) => { setData(r.billing); setNotice({ ok: r.ok, message: r.message }) })
           .catch((e) => setError((e as Error).message))
           .finally(() => setBusy(null))
@@ -65,6 +70,11 @@ export default function BillingPage() {
     window.location.assign(url)
   })
 
+  const addOwn = (p: BillPayer) => run(`start-${p.unit}`, async () => {
+    const { url } = await api.post<{ url: string }>('/billing/payers/start', { unit: p.unit })
+    window.location.assign(url)
+  })
+
   if (!data) return error ? <Alert kind="error">{error}</Alert> : <Spinner label={busy === 'finish' ? 'Saving your payment method…' : 'Loading…'} />
   const d = data
   const left = Math.max(0, d.limitCents - d.usedCents)
@@ -73,6 +83,8 @@ export default function BillingPage() {
   const feePercent = d.method?.kind === 'bank' ? d.bankFeePercent : d.method?.kind === 'card' && d.method.funding === 'credit' ? d.cardFeePercent : 0
   const feeName = d.method?.kind === 'bank' ? 'bank account fee' : 'credit card fee'
   const amount = (i: Invoice) => i.dueCents + i.payFeeCents
+  const feeWord = (kind?: string | null) => (kind === 'bank' ? 'bank account fee' : 'credit card fee')
+  const ownMethods = d.payers.filter((p) => p.method).length
 
   return (
     <>
@@ -111,16 +123,18 @@ export default function BillingPage() {
         </div>
       )}
       {d.canManage && <BillSplitPanel data={d} onSaved={setData} />}
-      {d.mailAvailable && d.payRequired && !d.method && d.canManage && d.creditCents > 0 && (
+      {d.mailAvailable && d.payRequired && !d.payCovered && d.canManage && d.creditCents > 0 && (
         <Alert kind="info">
           You have {money(d.creditCents)} of credit, so cards can be mailed for you now and are paid from it. Save a payment method below to keep mailing once the
           credit is used.
         </Alert>
       )}
-      {d.mailAvailable && d.payRequired && !d.method && d.canManage && d.creditCents <= 0 && (
+      {d.mailAvailable && d.payRequired && !d.payCovered && d.canManage && d.creditCents <= 0 && (
         <Alert kind="warn">
           {d.payAvailable
-            ? 'Save a payment method below before cards can be mailed for you. Until then, print the cards from Print cards.'
+            ? ownMethods > 0
+              ? 'Some of your bills have no payment method yet. Save one for your investment group below (it pays every bill that has none of its own), or one for each remaining bill, before cards can be mailed for you. Until then, print the cards from Print cards.'
+              : 'Save a payment method below before cards can be mailed for you. Until then, print the cards from Print cards.'
             : 'A payment method is needed before cards can be mailed for you, and paying on the site is not set up yet. Until it is, print the cards from Print cards.'}
         </Alert>
       )}
@@ -160,11 +174,15 @@ export default function BillingPage() {
                           <td>
                             {i.overdue ? <Badge kind="danger">Overdue</Badge> : <Badge kind={s.kind}>{s.label}</Badge>}
                             {i.status === 'paid' && <div className="muted small">{fmtDay(i.paidAt)}</div>}
+                            {(i.status === 'paid' || i.status === 'processing') && i.paidWith && <div className="muted small">{i.paidWith}</div>}
                             {i.paymentError && <div className="small" style={{ color: 'var(--danger)' }}>{i.paymentError}</div>}
                           </td>
                           <td>
-                            {i.status === 'open' && d.payAvailable && d.method && (
-                              <button type="button" className="btn btn-sm btn-primary" disabled={busy !== null} onClick={() => setPaying(i)} aria-label={`Pay bill ${i.number}`}>Pay {money(amount(i))}</button>
+                            {i.status === 'open' && d.payAvailable && i.payWith && (
+                              <>
+                                <button type="button" className="btn btn-sm btn-primary" disabled={busy !== null} onClick={() => setPaying(i)} aria-label={`Pay bill ${i.number}`}>Pay {money(amount(i))}</button>
+                                {d.payers.length > 0 && <div className="muted small">with {i.payWith}</div>}
+                              </>
                             )}
                           </td>
                         </tr>
@@ -189,6 +207,7 @@ export default function BillingPage() {
       {d.canManage && (
         <div className="panel">
           <h2>Payment method</h2>
+          {d.payers.length > 0 && <p className="muted">This is your investment group’s own. It pays every bill that has no payment method of its own.</p>}
           {!d.payAvailable ? (
             <p className="muted" style={{ margin: 0 }}>
               Paying on the site is not set up yet. {d.payInstructions ?? `Pay each bill as ${d.businessName} asks.`}
@@ -235,7 +254,54 @@ export default function BillingPage() {
         </div>
       )}
 
-      <AiGroupPanel />
+      {d.canManage && d.payAvailable && d.payers.length > 0 && (
+        <div className="panel">
+          <h2>Who pays each bill</h2>
+          <p className="muted">
+            Each of these bills can be paid from a bank account or card of its own, for example the restaurant’s own account. A bill without one is paid with
+            your investment group’s payment method above. Each has its own automatic payment, and the same fees apply. Only your investment group’s
+            administrators add or change them.
+          </p>
+          <div className="payer-list">
+            {d.payers.map((p) => (
+              <div className="payer-row" key={p.unit}>
+                <div className="payer-what">
+                  <strong>{p.name}</strong>
+                  {!p.current && <div className="muted small">No longer billed by itself, so this is not used for new bills.</div>}
+                  <div>
+                    {p.method ? (
+                      <>
+                        <Badge kind="ok">{p.method.kind === 'bank' ? 'bank account' : 'card'}</Badge> {p.method.label}
+                        {p.feePercent > 0 && <> <Badge kind="warn">{pct(p.feePercent)} fee on each bill</Badge></>}
+                        <div className="muted small">Added {p.method.setAt ? fmtDateTime(p.method.setAt) : ''}{p.method.setBy ? ` by ${p.method.setBy}` : ''}</div>
+                      </>
+                    ) : (
+                      <span className="muted">{d.method ? `Paid with your investment group’s: ${d.method.label}` : 'No payment method: pay each bill as it asks'}</span>
+                    )}
+                  </div>
+                  {p.method && p.current && p.id != null && (
+                    <label className="check" style={{ marginTop: '0.35rem' }}>
+                      <input type="checkbox" checked={p.autoPay} disabled={busy !== null} aria-label={`Pay each new bill for ${p.name} by itself`}
+                        onChange={(e) => (e.target.checked ? setAutoPayOwn(p) : void run('auto-own', async () => { setData(await api.put<GroupBilling>(`/billing/payers/${p.id}/auto-pay`, { on: false })); setNotice({ ok: true, message: 'Saved.' }) }))} />
+                      <span>Pay each new bill with this by itself when it is created</span>
+                    </label>
+                  )}
+                </div>
+                <div className="row-actions">
+                  {p.current && (
+                    <button type="button" className={p.method ? 'btn' : 'btn btn-primary'} disabled={busy !== null} onClick={() => void addOwn(p)}
+                      aria-label={p.method ? `Replace the payment method for ${p.name}` : `Add a bank account or card for ${p.name}`}>
+                      {busy === `start-${p.unit}` ? 'Opening…' : p.method ? 'Replace' : 'Add its own'}
+                    </button>
+                  )}
+                  {p.method && <button type="button" className="btn btn-danger" disabled={busy !== null} onClick={() => setRemovingOwn(p)} aria-label={`Remove the payment method for ${p.name}`}>Remove</button>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
 
       <div className="panel">
         <h2>Cards mailed, month by month</h2>
@@ -299,9 +365,10 @@ export default function BillingPage() {
         <Confirm
           title={`Pay bill ${paying.number}?`}
           message={
-            `${money(amount(paying))} will be taken from ${d.method?.label}`
-            + (paying.payFeeCents > 0 ? `: the ${money(paying.dueCents)} owed on the bill plus the ${pct(feePercent)} ${feeName} of ${money(paying.payFeeCents)}.` : '.')
-            + (d.method?.kind === 'bank' ? ' A bank payment takes a few working days to arrive; the bill shows as paid when it does.' : '')
+            `${money(amount(paying))} will be taken from ${paying.payWith}`
+            + (paying.payOwn && paying.for ? ` (the payment method saved for ${paying.for})` : '')
+            + (paying.payFeeCents > 0 ? `: the ${money(paying.dueCents)} owed on the bill plus the ${pct(paying.payFeePercent ?? 0)} ${feeWord(paying.payKind)} of ${money(paying.payFeeCents)}.` : '.')
+            + (paying.payKind === 'bank' ? ' A bank payment takes a few working days to arrive; the bill shows as paid when it does.' : '')
             + (d.payTest ? ' Payments are in test mode, so no money moves.' : '')
           }
           confirmLabel={`Pay ${money(amount(paying))}`}
@@ -321,6 +388,7 @@ export default function BillingPage() {
           message={
             `Each new monthly bill will be taken from ${d.method.label} when it is created, without anyone pressing Pay`
             + (feePercent > 0 ? `, with the ${pct(feePercent)} ${feeName} added` : '')
+            + (ownMethods > 0 ? '. A bill with a payment method of its own is not paid with this one: it follows its own switch' : '')
             + `. A month’s bill can never be more than your ${money(d.limitCents)} limit${feePercent > 0 ? ' plus that fee' : ''}. You can switch this off at any time.`
           }
           confirmLabel="Switch on"
@@ -329,10 +397,41 @@ export default function BillingPage() {
           onConfirm={() => void run('auto', async () => { setData(await api.put<GroupBilling>('/billing/auto-pay', { on: true })); setAutoPayAsk(false) })}
         />
       )}
+      {autoPayOwn && autoPayOwn.method && autoPayOwn.id != null && (
+        <Confirm
+          title={`Pay each bill for ${autoPayOwn.name} automatically?`}
+          message={
+            `Each new monthly bill for ${autoPayOwn.name} will be taken from ${autoPayOwn.method.label} when it is created, without anyone pressing Pay`
+            + (autoPayOwn.feePercent > 0 ? `, with the ${pct(autoPayOwn.feePercent)} ${feeWord(autoPayOwn.method.kind)} added` : '')
+            + `. All of a month’s bills together can never be more than your ${money(d.limitCents)} limit${autoPayOwn.feePercent > 0 ? ' plus that fee' : ''}. You can switch this off at any time.`
+          }
+          confirmLabel="Switch on"
+          busy={busy === 'auto-own'}
+          onCancel={() => setAutoPayOwn(null)}
+          onConfirm={() => void run('auto-own', async () => { setData(await api.put<GroupBilling>(`/billing/payers/${autoPayOwn.id}/auto-pay`, { on: true })); setAutoPayOwn(null) })}
+        />
+      )}
+      {removingOwn && removingOwn.method && removingOwn.id != null && (
+        <Confirm
+          title={`Remove the payment method for ${removingOwn.name}?`}
+          message={`${removingOwn.method.label} will no longer be used, and automatic payment with it stops. `
+            + (removingOwn.current
+              ? d.method ? `Bills for ${removingOwn.name} will be paid with your investment group’s payment method (${d.method.label}) instead.`
+                : `Bills for ${removingOwn.name} will have no payment method${d.payRequired ? ', so cards cannot be mailed for you until one is saved; you can still print your own' : ''}.`
+              : '')}
+          confirmLabel="Remove"
+          danger
+          busy={busy === 'remove-own'}
+          onCancel={() => setRemovingOwn(null)}
+          onConfirm={() => void run('remove-own', async () => { setData(await api.delete<GroupBilling>(`/billing/payers/${removingOwn.id}`)); setRemovingOwn(null) })}
+        />
+      )}
       {removing && (
         <Confirm
           title="Remove the payment method?"
-          message={`${d.method?.label} will no longer be used, and automatic payment stops.${d.payRequired ? ' Cards cannot be mailed for you until another is saved; you can still print your own.' : ''}`}
+          message={`${d.method?.label} will no longer be used, and automatic payment with it stops.`
+            + (ownMethods > 0 ? ' Bills that have a payment method of their own are still paid with theirs; the others will have none.' : '')
+            + (d.payRequired ? ' Cards cannot be mailed for you until every bill has a payment method again; you can still print your own.' : '')}
           confirmLabel="Remove"
           danger
           busy={busy === 'remove'}

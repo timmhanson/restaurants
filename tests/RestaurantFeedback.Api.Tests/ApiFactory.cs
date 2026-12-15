@@ -246,7 +246,12 @@ public class FakePayments : IPaymentProvider
 
     public Task<(bool Ok, string Message)> TestKeyAsync(string key, CancellationToken ct = default) =>
         Task.FromResult(key.Contains("bad") ? (false, "Stripe did not accept the site's key.") : (true, "Stripe accepted the key."));
-    public Task<string> CreateCustomerAsync(string key, string name, string? email, int groupId, CancellationToken ct = default) => Task.FromResult($"cus_test{groupId}");
+    public List<(string Name, string? Unit)> Customers { get; } = [];
+    public Task<string> CreateCustomerAsync(string key, string name, string? email, int groupId, string? unit, CancellationToken ct = default)
+    {
+        lock (Charges) Customers.Add((name, unit));
+        return Task.FromResult($"cus_test{groupId}{(unit is null ? "" : "_" + unit)}");
+    }
     public Task<PaymentSetupLink> StartSetupAsync(string key, string customerId, string returnUrl, string cancelUrl, CancellationToken ct = default) =>
         Task.FromResult(new PaymentSetupLink("cs_test_1", "https://pay.test/setup?return=" + Uri.EscapeDataString(returnUrl)));
     public Task<SavedMethod?> FinishSetupAsync(string key, string sessionId, string customerId, CancellationToken ct = default) =>

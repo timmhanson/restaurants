@@ -615,7 +615,23 @@ public record InvoiceDto(int Id, string Number, string Month, string MonthName, 
     public int DueCents { get; init; }
     /// <summary>The restaurant or set of restaurants the bill is for, when the group's month is split into several bills.</summary>
     public string? For { get; init; }
+    /// <summary>
+    /// What pressing Pay would charge: the label of the bill's own saved method when its restaurant or set has one,
+    /// else the group's; null when neither is saved. PayOwn says which, and PayFeeCents is that method's fee.
+    /// </summary>
+    public string? PayWith { get; init; }
+    public string? PayKind { get; init; }
+    public bool PayOwn { get; init; }
+    public decimal PayFeePercent { get; init; }
+    /// <summary>The label of the method the bill was charged to, once it has been paid on the site.</summary>
+    public string? PaidWith { get; init; }
 }
+/// <summary>
+/// One of the bills a group's month is split into, and the payment method saved for it alone (none: it is paid
+/// with the group's). Current is false for a method left over from a bill the group no longer gets.
+/// </summary>
+public record BillPayerDto(string Unit, string Name, int? Id, PayMethodDto? Method, bool AutoPay, bool Current, decimal FeePercent);
+public record BillPayerStart([MaxLength(80)] string? Unit);
 /// <summary>How a group has its month billed. Split: one, restaurant or sets. Sets: each restaurant's set name (for "sets").</summary>
 public record BillSplitDto(string Split, List<BillSetRow> Sets);
 public record BillSetRow(int RestaurantId, string Restaurant, string? Set);
@@ -632,6 +648,10 @@ public record GroupBillingDto(bool CanManage, bool MailAvailable, bool Test, int
     public int CreditCents { get; init; }
     /// <summary>How the group has its month billed, and which set each restaurant is billed with. Administrators only.</summary>
     public BillSplitDto? Bills { get; init; }
+    /// <summary>The bills that can have a payment method of their own, with what is saved for each. Administrators only.</summary>
+    public List<BillPayerDto> Payers { get; init; } = [];
+    /// <summary>Every bill the group would get has a saved method to be charged to: the group's, or one of its own for every restaurant.</summary>
+    public bool PayCovered { get; init; }
     public List<GroupCreditLine> Credits { get; init; } = [];
     /// <summary>What the group is billed for each card it prints itself for a stamp by hand, in cents (0 when nothing is).</summary>
     public int PrintFeeCents { get; init; }
@@ -658,6 +678,8 @@ public record SystemInvoiceDto(int Id, int GroupId, string Group, string Number,
     public int CreditCents { get; init; }
     public int DueCents { get; init; }
     public string? For { get; init; }
+    /// <summary>The label of the saved method the bill was charged to, when it was paid on the site.</summary>
+    public string? PaidWith { get; init; }
     /// <summary>What Stripe has told the site about this bill's payment, newest first.</summary>
     public List<PaymentNotificationDto> Notifications { get; init; } = [];
     /// <summary>Set aside with an archive of the group's billing: the group does not see it and nothing more happens to it unless the archive is recalled.</summary>
@@ -698,6 +720,8 @@ public record GroupBillingRow(int GroupId, string Group, bool Active, int? FeeCe
 {
     /// <summary>Mailing is switched on for this group (for all its restaurants, or for at least one where each restaurant decides).</summary>
     public bool MailEnabled { get; init; }
+    /// <summary>How many of the group's bills (a restaurant's, or a set's) have a saved payment method of their own.</summary>
+    public int OwnPayMethods { get; init; }
     /// <summary>on, off or each (each restaurant decides); and live, test or each for real or test mailing.</summary>
     public string Mail { get; init; } = Services.MailChoices.Off;
     public string MailMode { get; init; } = Services.MailChoices.Test;

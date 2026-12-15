@@ -90,6 +90,7 @@ public class BillingSettings
 }
 
 /// <summary>What applies to one group right now: its price per card, its monthly limit and whether it may mail.</summary>
+/// <param name="HasPayMethod">Every bill the group would get has a saved payment method to be charged to (BillPayers.CoveredAsync).</param>
 public record GroupTerms(int CostCents, int FeeCents, int LimitCents, bool HasPayMethod, bool PayRequired)
 {
     /// <summary>What the group is billed for one card.</summary>
@@ -142,7 +143,7 @@ public record Charge(int GroupId, string Group, int RestaurantId, string Restaur
 /// What each investment group has been billed for mailed cards. A card counts in the calendar month (UTC) it was
 /// sent, at the cost and fee recorded on it then; test orders and cancelled cards are never billed.
 /// </summary>
-public class MailLedger(AppDbContext db, SiteMailing site, Archives archives)
+public class MailLedger(AppDbContext db, SiteMailing site, Archives archives, BillPayers payers)
 {
     public static DateTime MonthStart(DateTime utc) => new(utc.Year, utc.Month, 1, 0, 0, 0, DateTimeKind.Utc);
     public static string MonthKey(DateTime utc) => utc.ToString("yyyy-MM", CultureInfo.InvariantCulture);
@@ -198,7 +199,7 @@ public class MailLedger(AppDbContext db, SiteMailing site, Archives archives)
         var rules = (await db.Restaurants.AsNoTracking().Where(r => r.GroupId == groupId && r.IsActive).ToListAsync(ct)).Select(r => GroupPolicy.For(s, b, r)).ToList();
         var mailSwitch = GroupPolicy.Switch(b);
         var freeCards = Math.Max(0, await db.FreeUses.Where(f => f.GroupId == groupId && f.Kind == FreeKinds.Mail).SumAsync(f => (int?)f.Amount, ct) ?? 0);
-        return new GroupTerms(s.CostCents, b?.FeeCents ?? s.FeeCents, b?.MonthlyLimitCents ?? s.MonthlyLimitCents, b?.PayMethodId is not null, b?.RequirePayMethod ?? s.RequirePaymentMethod)
+        return new GroupTerms(s.CostCents, b?.FeeCents ?? s.FeeCents, b?.MonthlyLimitCents ?? s.MonthlyLimitCents, await payers.CoveredAsync(groupId, ct), b?.RequirePayMethod ?? s.RequirePaymentMethod)
         {
             Enabled = mailSwitch == MailChoices.On || (mailSwitch == MailChoices.Each && rules.Any(x => x.MailOn)),
             AllTest = !rules.Any(x => x.MailOn && x.MailLive),
@@ -253,15 +254,7 @@ public class MailLedger(AppDbContext db, SiteMailing site, Archives archives)
     /// The percentage the saved payment method adds to a bill: the card fee for a credit card, the bank fee for a
     /// connected bank account, nothing for a debit or prepaid card (or when no method is saved).
     /// </summary>
-    public decimal PayFeePercent(GroupBilling? b) => b switch
-    {
-        { PayKind: PayKinds.Card, PayFunding: "credit" } => site.Billing.CardFeePercent,
-        { PayKind: PayKinds.Bank } => site.Billing.BankFeePercent,
-        _ => 0m
-    };
-
-    /// <summary>That fee on an amount, to the nearest cent.</summary>
-    public int PayFee(int cents, GroupBilling? b) => (int)Math.Round(cents * PayFeePercent(b) / 100m, MidpointRounding.AwayFromZero);
+    public decimal PayFeePercent(GroupBilling? b) => payers.FeePercent(b?.PayKind, b?.PayFunding);
 }
 
 /// <summary>
@@ -269,7 +262,7 @@ public class MailLedger(AppDbContext db, SiteMailing site, Archives archives)
 /// when that is switched on), and charging a group's saved payment method. Every step writes an audit row.
 /// </summary>
 public class BillingService(AppDbContext db, SiteMailing site, MailLedger ledger, AiLedger aiLedger, IEmailSender email, ICardMailer mailer, IPaymentProvider payments,
-    PaymentAccountStore payAccount, AuditService audit, ILogger<BillingService> log)
+    PaymentAccountStore payAccount, BillPayers payers, AuditService audit, ILogger<BillingService> log)
 {
     public const string Schedule = "Billing schedule";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -458,34 +451,35 @@ public class BillingService(AppDbContext db, SiteMailing site, MailLedger ledger
     }
 
     /// <summary>
-    /// Charges a bill to the group's saved payment method: the bill's total, plus the fee for that kind of method (a
-    /// credit card or a bank account). The idempotency key is the bill and its attempt number, so a repeated request cannot charge twice.
+    /// Charges a bill to its saved payment method (its own when its restaurant or set has one, else the group's):
+    /// what is owed, plus the fee for that kind of method (a credit card or a bank account). The idempotency key is
+    /// the bill and its attempt number, so a repeated request cannot charge twice.
     /// </summary>
     public async Task<(bool Ok, string Message)> ChargeAsync(MailInvoice invoice, string by, int? userId, UserRole? role, CancellationToken ct = default)
     {
         if (invoice.Status != InvoiceStatuses.Open) return (false, "This bill is not waiting for payment.");
         if (payAccount.Current is not { } account) return (false, "Paying on the site is not set up yet.");
-        var b = await db.GroupBilling.FirstOrDefaultAsync(x => x.GroupId == invoice.GroupId, ct);
-        if (b?.PayMethodId is null || b.PayCustomerId is null || b.PayKind is null) return (false, "No payment method is saved for this investment group.");
+        if (await payers.ForAsync(invoice, ct) is not { } b) return (false, "No payment method is saved for this bill.");
         // Credit already used on the bill is not charged again: only what is still owed, plus the fee on that.
-        var fee = ledger.PayFee(Due(invoice), b);
+        var fee = payers.Fee(Due(invoice), b);
         var amount = Due(invoice) + fee;
         if (amount < 50) return (false, "This bill is under 50 cents, which is too small to charge. It can be paid another way and marked as paid.");
         try
         {
-            var state = await payments.ChargeAsync(account.SecretKey, new ChargeRequest(b.PayCustomerId, b.PayMethodId, b.PayKind, b.PayMandateId, amount,
+            var state = await payments.ChargeAsync(account.SecretKey, new ChargeRequest(b.CustomerId, b.MethodId, b.Kind, b.MandateId, amount,
                 $"{site.Billing.BusinessName} bill {invoice.Number}", new Dictionary<string, string> { ["invoice"] = invoice.Number, ["groupId"] = invoice.GroupId.ToString() }),
                 $"rf-bill{invoice.Id}-try{invoice.PaymentAttempts}", ct);
             invoice.SurchargeCents = fee;
-            invoice.PaidHow = b.PayKind;
+            invoice.PaidHow = b.Kind;
+            invoice.PaidWith = b.Label;
             Apply(invoice, state, by);
             await db.SaveChangesAsync(ct);
             await audit.LogRawAsync(userId, by, role, invoice.GroupId, invoice.Status == InvoiceStatuses.Open ? "MailBillPaymentFailed" : "MailBillCharged", "MailInvoice", invoice.Id,
-                new { invoice.Number, ChargedCents = amount, PayFeeCents = fee, With = b.PayLabel, invoice.Status, PaymentRef = state.Id, Error = invoice.PaymentError, Test = account.Test });
+                new { invoice.Number, ChargedCents = amount, PayFeeCents = fee, With = b.Label, OwnMethodFor = b.For, invoice.Status, PaymentRef = state.Id, Error = invoice.PaymentError, Test = account.Test });
             return invoice.Status switch
             {
-                InvoiceStatuses.Paid => (true, $"Paid: {Dollars(amount)} charged to {b.PayLabel}."),
-                InvoiceStatuses.Processing => (true, $"{Dollars(amount)} is being taken from {b.PayLabel}. Bank payments take a few working days to arrive; the bill shows as paid when it does."),
+                InvoiceStatuses.Paid => (true, $"Paid: {Dollars(amount)} charged to {b.Label}."),
+                InvoiceStatuses.Processing => (true, $"{Dollars(amount)} is being taken from {b.Label}. Bank payments take a few working days to arrive; the bill shows as paid when it does."),
                 _ => (false, invoice.PaymentError ?? "The payment did not go through.")
             };
         }
@@ -496,7 +490,7 @@ public class BillingService(AppDbContext db, SiteMailing site, MailLedger ledger
             if (ex.Answered) invoice.PaymentAttempts++;
             invoice.PaymentError = ex.Message;
             await db.SaveChangesAsync(ct);
-            await audit.LogRawAsync(userId, by, role, invoice.GroupId, "MailBillPaymentFailed", "MailInvoice", invoice.Id, new { invoice.Number, ChargedCents = amount, Error = ex.Message });
+            await audit.LogRawAsync(userId, by, role, invoice.GroupId, "MailBillPaymentFailed", "MailInvoice", invoice.Id, new { invoice.Number, ChargedCents = amount, With = b.Label, OwnMethodFor = b.For, Error = ex.Message });
             return (false, ex.Message);
         }
     }
@@ -524,6 +518,7 @@ public class BillingService(AppDbContext db, SiteMailing site, MailLedger ledger
                 invoice.PaymentAttempts++;
                 invoice.SurchargeCents = 0;
                 invoice.PaidHow = null;
+                invoice.PaidWith = null;
                 invoice.PaymentError = state.Error ?? "The payment did not go through.";
                 break;
         }
@@ -566,7 +561,8 @@ public class BillingService(AppDbContext db, SiteMailing site, MailLedger ledger
 
     /// <summary>
     /// The hourly round: on or after the bill day, create last month's bills; send any bill not yet sent; charge the
-    /// bills of groups that chose automatic payment; and see how bank payments on their way have ended.
+    /// bills whose payment method has automatic payment switched on (a bill's own method follows its own switch,
+    /// never the group's); and see how bank payments on their way have ended.
     /// </summary>
     public async Task RunScheduledAsync(CancellationToken ct = default)
     {
@@ -581,9 +577,14 @@ public class BillingService(AppDbContext db, SiteMailing site, MailLedger ledger
 
         if (payAccount.Current is not null)
         {
-            var auto = await db.GroupBilling.AsNoTracking().Where(b => b.AutoPay && b.PayMethodId != null).Select(b => b.GroupId).ToListAsync(ct);
+            var auto = (await db.GroupBilling.AsNoTracking().Where(b => b.AutoPay && b.PayMethodId != null).Select(b => b.GroupId).ToListAsync(ct))
+                .Concat(await db.BillPayers.AsNoTracking().Where(p => p.AutoPay && p.PayMethodId != null).Select(p => p.GroupId).ToListAsync(ct)).Distinct().ToList();
             var due = await db.MailInvoices.Where(i => i.Status == InvoiceStatuses.Open && i.PaymentRef == null && i.PaymentError == null && auto.Contains(i.GroupId)).ToListAsync(ct);
-            foreach (var invoice in due) await ChargeAsync(invoice, "Automatic payment", null, null, ct);
+            foreach (var group in due.GroupBy(i => i.GroupId))
+            {
+                var payer = await payers.ForGroupAsync(group.Key, ct);
+                foreach (var invoice in group.Where(i => payer(i) is { AutoPay: true })) await ChargeAsync(invoice, "Automatic payment", null, null, ct);
+            }
             await RefreshPaymentsAsync(ct);
         }
     }

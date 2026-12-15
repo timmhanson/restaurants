@@ -159,8 +159,10 @@ card; sending it from the site is not built yet.
   off, on for the group, or "the group decides", plus the highest level the group may choose
   (`GroupBilling.AiMaxLevel`; levels above it are shown to the group as not offered, and lowering it brings the
   level in use down with it) and the most it may be charged in a month. Where the group
-  decides, its administrators, and owners who hold `ManageAiAssistant`, switch it on or off on their Billing page
-  (`AiGroupPanel`, `PUT /api/ai/settings`), where they also choose the levels to offer and the reward for each face.
+  decides, its administrators, and owners who hold `ManageAiAssistant`, switch it on or off on their **AI Assistant**
+  page under Configuration (`AssistantPage`, `AiGroupPanel`, `PUT /api/ai/settings`; in the menu only of a group
+  that has the assistant or may switch it on), where they also choose the levels to offer and the reward for each
+  face. What it costs is on the monthly bill, on Billing.
   Where it is off, the section is simply not on the card form (`GET /api/ai/config`).
 - **One level or several** (`GroupBilling.AiLevels`, `AiRules.Levels`). A group ticks the levels its people may use,
   at least one and none above the highest it is allowed. With one, Enter Card has the single **Process** button with
@@ -840,6 +842,13 @@ until its signature has been checked against the signing secret saved on Connect
   (`Restaurant.BillSet`; the ones in no set share "Other restaurants"). It applies from the next bills made. A
   group's bills for a month are created together, unique per group, month and unit (`MailInvoice.Unit`), so a
   month is never billed twice or in part; credit is used on them in bill-number order.
+- **Each of those bills can be paid from an account of its own** (Billing, "Who pays each bill", `BillPayer`,
+  `api/billing/payers/*`): a restaurant's bill, or a named set's, gets its own bank account or card, saved on
+  Stripe's page under a Stripe customer of its own, with its own automatic payment. A bill with none (and the
+  "Other restaurants" bill) is paid with the group's method. `BillPayers.ForAsync` says what a bill is charged to
+  and `CoveredAsync` whether every bill a group would get has a method, which is what "a payment method is needed
+  before mailing" asks. Only the group's administrators save or remove them; changing the site's Stripe account
+  forgets them along with the groups' own.
 
 ## Interaction log and System Administrator reports
 

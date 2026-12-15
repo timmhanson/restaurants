@@ -11,14 +11,15 @@ namespace RestaurantFeedback.Api.Controllers;
 
 /// <summary>
 /// What an investment group sees of its billing for mailed cards: this month's use against its limit, each month by
-/// restaurant, its bills, and the payment method it pays them with. Owners see the use of their own restaurants;
+/// restaurant, its bills, and the payment methods it pays them with: one for the group, and one of its own for any
+/// restaurant's (or set's) bill when the month is split into several. Owners see the use of their own restaurants;
 /// only the group's administrators see the bills, save a payment method or pay.
 /// </summary>
 [ApiController]
 [Route("api/billing")]
 [Authorize(Roles = "Owner,GroupAdmin,SuperAdmin")]
 public class BillingController(AppDbContext db, AuditService audit, CurrentUserProvider users, SiteMailing site, MailLedger ledger, BillingService billing,
-    IPaymentProvider payments, PaymentAccountStore payAccount, PostGridOptions mailOptions) : ControllerBase
+    IPaymentProvider payments, PaymentAccountStore payAccount, PostGridOptions mailOptions, BillPayers payers) : ControllerBase
 {
     private const string AdminsOnly = "Only the investment group's administrators can change billing or pay.";
 
@@ -67,7 +68,7 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
             if (b.PayCustomerId is null)
             {
                 var name = await db.Groups.Where(g => g.Id == groupId).Select(g => g.Name).FirstAsync(ct);
-                b.PayCustomerId = await payments.CreateCustomerAsync(account.SecretKey, b.BillingName ?? name, b.BillingEmail, groupId, ct);
+                b.PayCustomerId = await payments.CreateCustomerAsync(account.SecretKey, b.BillingName ?? name, b.BillingEmail, groupId, null, ct);
                 await db.SaveChangesAsync(ct);
             }
             var origin = SiteOrigin();
@@ -121,7 +122,8 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
         var b = await Row(groupId, ct);
         if (b.PayMethodId is not null)
         {
-            if (await db.MailInvoices.AnyAsync(i => i.GroupId == groupId && i.Status == InvoiceStatuses.Processing, ct))
+            var own = await db.BillPayers.AsNoTracking().Where(p => p.GroupId == groupId && p.PayMethodId != null).Select(p => p.Unit).ToListAsync(ct);
+            if (await db.MailInvoices.AnyAsync(i => i.GroupId == groupId && i.Status == InvoiceStatuses.Processing && !own.Contains(i.Unit), ct))
                 return BadRequest(new { message = "A payment from this method is still on its way. Remove it once that bill shows as paid." });
             var label = b.PayLabel;
             if (payAccount.Current is { } account)
@@ -148,9 +150,122 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
         return await Dto(me, groupId, ct);
     }
 
+    // ---- A payment method of its own for one restaurant's bill, or one set's ---------------------------------------
+
     /// <summary>
-    /// Pays one bill with the saved payment method. The person confirms the exact amount (the bill, plus the fee
-    /// for a credit card); a different amount is refused, and a bill can only be charged once.
+    /// Starts saving a payment method for one of the bills the group's month is split into. As for the group's own,
+    /// the account or card is entered on the payment service's page. Each bill has its own record there, so what
+    /// is saved for one can never be claimed for another.
+    /// </summary>
+    [HttpPost("payers/start")]
+    public async Task<ActionResult<PaySetupStart>> StartPayer(BillPayerStart req, CancellationToken ct)
+    {
+        var me = await users.GetAsync();
+        if (me.GroupId is not int groupId) return BadRequest(new { message = "Select an investment group first." });
+        if (!me.IsGroupWide) return StatusCode(403, new { message = AdminsOnly });
+        if (payAccount.Current is not { } account) return BadRequest(new { message = "Paying on the site is not set up yet. Ask the site's administrator." });
+        var unit = (await payers.UnitsAsync(groupId, ct)).FirstOrDefault(u => u.Unit == req.Unit);
+        if (unit is null)
+            return BadRequest(new { message = "That is not one of the bills your month is split into. Choose a bill for each restaurant, or bills for sets of restaurants, first." });
+        try
+        {
+            var b = await Row(groupId, ct);
+            var row = await db.BillPayers.FirstOrDefaultAsync(p => p.GroupId == groupId && p.Unit == unit.Unit, ct);
+            if (row is null) db.BillPayers.Add(row = new BillPayer { GroupId = groupId, Unit = unit.Unit });
+            row.Name = unit.Name;
+            if (row.PayCustomerId is null)
+            {
+                var group = b.BillingName ?? await db.Groups.Where(g => g.Id == groupId).Select(g => g.Name).FirstAsync(ct);
+                row.PayCustomerId = await payments.CreateCustomerAsync(account.SecretKey, $"{unit.Name} ({group})", b.BillingEmail, groupId, unit.Unit, ct);
+            }
+            await db.SaveChangesAsync(ct);
+            var origin = SiteOrigin();
+            var link = await payments.StartSetupAsync(account.SecretKey, row.PayCustomerId, $"{origin}/billing?saved=1&payer={row.Id}", $"{origin}/billing?saved=0", ct);
+            await audit.LogAsync(me, "PaymentMethodSetupStarted", "Group", groupId, new { For = unit.Name }, unit.RestaurantId);
+            return new PaySetupStart(link.Url);
+        }
+        catch (PaymentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>Back from the payment service's page for one bill's own method: reads what was saved there and keeps its reference and label.</summary>
+    [HttpPost("payers/{id:int}/finish")]
+    public async Task<ActionResult<BillingActionResult>> FinishPayer(int id, PaySetupFinish req, CancellationToken ct)
+    {
+        var me = await users.GetAsync();
+        if (me.GroupId is not int groupId) return BadRequest(new { message = "Select an investment group first." });
+        if (!me.IsGroupWide) return StatusCode(403, new { message = AdminsOnly });
+        if (payAccount.Current is not { } account) return BadRequest(new { message = "Paying on the site is not set up yet." });
+        var row = await db.BillPayers.FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId, ct);
+        if (row?.PayCustomerId is null || string.IsNullOrWhiteSpace(req.SessionId)) return BadRequest(new { message = "Start again from Add a bank account or card." });
+        try
+        {
+            var saved = await payments.FinishSetupAsync(account.SecretKey, req.SessionId.Trim(), row.PayCustomerId, ct);
+            if (saved is null) return new BillingActionResult(false, "No payment method was saved. Nothing has changed.", await Dto(me, groupId, ct));
+            var old = row.PayMethodId;
+            row.PayMethodId = saved.MethodId; row.PayKind = saved.Kind; row.PayFunding = saved.Funding; row.PayLabel = saved.Label; row.PayMandateId = saved.MandateId;
+            row.PaySetAt = DateTime.UtcNow; row.PaySetBy = me.DisplayName;
+            await db.SaveChangesAsync(ct);
+            if (old is not null && old != saved.MethodId)
+                try { await payments.RemoveMethodAsync(account.SecretKey, old, ct); } catch (PaymentException) { }
+            await audit.LogAsync(me, "PaymentMethodSaved", "Group", groupId, new { For = row.Name, saved.Label, saved.Kind, saved.Funding, Test = account.Test }, RestaurantOf(row.Unit));
+            var percent = payers.FeePercent(saved.Kind, saved.Funding);
+            var fee = percent > 0 ? $" Bills paid with it carry a {percent:0.##}% {(saved.Kind == PayKinds.Bank ? "bank account" : "credit card")} fee." : "";
+            return new BillingActionResult(true, $"Saved for {row.Name}: {saved.Label}.{fee}", await Dto(me, groupId, ct));
+        }
+        catch (PaymentException ex)
+        {
+            return new BillingActionResult(false, ex.Message, await Dto(me, groupId, ct));
+        }
+    }
+
+    /// <summary>Takes one bill's own method away: its bills are paid with the group's method from then on.</summary>
+    [HttpDelete("payers/{id:int}")]
+    public async Task<ActionResult<GroupBillingDto>> RemovePayer(int id, CancellationToken ct)
+    {
+        var me = await users.GetAsync();
+        if (me.GroupId is not int groupId) return BadRequest(new { message = "Select an investment group first." });
+        if (!me.IsGroupWide) return StatusCode(403, new { message = AdminsOnly });
+        var row = await db.BillPayers.FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId, ct);
+        if (row is null) return NotFound();
+        if (row.PayMethodId is not null)
+        {
+            if (await db.MailInvoices.AnyAsync(i => i.GroupId == groupId && i.Unit == row.Unit && i.Status == InvoiceStatuses.Processing, ct))
+                return BadRequest(new { message = "A payment from this method is still on its way. Remove it once that bill shows as paid." });
+            var label = row.PayLabel;
+            if (payAccount.Current is { } account)
+                try { await payments.RemoveMethodAsync(account.SecretKey, row.PayMethodId, ct); } catch (PaymentException) { }
+            row.PayMethodId = null; row.PayKind = null; row.PayFunding = null; row.PayLabel = null; row.PayMandateId = null; row.PaySetAt = null; row.PaySetBy = null; row.AutoPay = false;
+            await db.SaveChangesAsync(ct);
+            await audit.LogAsync(me, "PaymentMethodRemoved", "Group", groupId, new { For = row.Name, Label = label }, RestaurantOf(row.Unit));
+        }
+        return await Dto(me, groupId, ct);
+    }
+
+    /// <summary>Whether each new bill for that restaurant or set is charged to its own method without anyone pressing Pay.</summary>
+    [HttpPut("payers/{id:int}/auto-pay")]
+    public async Task<ActionResult<GroupBillingDto>> SetPayerAutoPay(int id, AutoPayRequest req, CancellationToken ct)
+    {
+        var me = await users.GetAsync();
+        if (me.GroupId is not int groupId) return BadRequest(new { message = "Select an investment group first." });
+        if (!me.IsGroupWide) return StatusCode(403, new { message = AdminsOnly });
+        var row = await db.BillPayers.FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId, ct);
+        if (row is null) return NotFound();
+        if (req.On && row.PayMethodId is null) return BadRequest(new { message = "Add a payment method for it first." });
+        row.AutoPay = req.On;
+        await db.SaveChangesAsync(ct);
+        await audit.LogAsync(me, "AutoPayChanged", "Group", groupId, new { For = row.Name, req.On, With = row.PayLabel }, RestaurantOf(row.Unit));
+        return await Dto(me, groupId, ct);
+    }
+
+    /// <summary>The restaurant a bill's unit is, when it is one restaurant's ("r12"), so the audit row is tagged with it.</summary>
+    private static int? RestaurantOf(string unit) => unit.StartsWith('r') && int.TryParse(unit.AsSpan(1), out var id) ? id : null;
+
+    /// <summary>
+    /// Pays one bill with its saved payment method (its own, or the group's). The person confirms the exact amount
+    /// (the bill, plus the fee for a credit card); a different amount is refused, and a bill can only be charged once.
     /// </summary>
     [HttpPost("invoices/{id:int}/pay")]
     public async Task<ActionResult<BillingActionResult>> Pay(int id, PayInvoiceRequest req, CancellationToken ct)
@@ -160,9 +275,8 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
         if (!me.IsGroupWide) return StatusCode(403, new { message = AdminsOnly });
         var invoice = await db.MailInvoices.FirstOrDefaultAsync(i => i.Id == id && i.GroupId == groupId, ct);
         if (invoice is null) return NotFound();
-        var b = await db.GroupBilling.AsNoTracking().FirstOrDefaultAsync(x => x.GroupId == groupId, ct);
         var due = BillingService.Due(invoice);
-        var amount = due + ledger.PayFee(due, b);
+        var amount = due + payers.Fee(due, await payers.ForAsync(invoice, ct));
         if (req.ConfirmCents != amount)
             return BadRequest(new { message = $"The amount to pay is now {BillingService.Dollars(amount)}. Nothing was charged; review it and confirm again." });
         var (ok, message) = await billing.ChargeAsync(invoice, me.DisplayName, me.Id, me.Role, ct);
@@ -268,12 +382,30 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
         var thisMonth = MailLedger.MonthKey(DateTime.UtcNow);
         var current = months.FirstOrDefault(m => m.Month == thisMonth);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var payer = await payers.ForGroupAsync(groupId, ct);
         var invoices = manage
             ? (await db.MailInvoices.AsNoTracking().Where(i => i.GroupId == groupId && i.Status != InvoiceStatuses.Void).OrderByDescending(i => i.Month).ThenBy(i => i.Number).Take(120).ToListAsync(ct))
                 .Select(i => new InvoiceDto(i.Id, i.Number, i.Month, MailLedger.MonthName(i.Month), i.Cards, i.TotalCents, DateTime.SpecifyKind(i.IssuedAt, DateTimeKind.Utc), i.DueOn, i.Status,
                     i.Status == InvoiceStatuses.Open && i.DueOn < today, i.PaidAt is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null, i.PaidHow, i.SurchargeCents,
-                    ledger.PayFee(BillingService.Due(i), b), i.PaymentError, BillingService.Lines(i)) { CreditCents = i.CreditCents, DueCents = BillingService.Due(i), For = i.UnitName }).ToList()
+                    payers.Fee(BillingService.Due(i), payer(i)), i.PaymentError, BillingService.Lines(i))
+                {
+                    CreditCents = i.CreditCents, DueCents = BillingService.Due(i), For = i.UnitName, PaidWith = i.PaidWith,
+                    PayWith = payer(i)?.Label, PayKind = payer(i)?.Kind, PayOwn = payer(i)?.Own ?? false, PayFeePercent = payers.FeePercent(payer(i))
+                }).ToList()
             : [];
+        // Each bill the month is split into, with its own method if it has one; and methods saved for bills the
+        // group no longer gets (the split changed, or a set was renamed), so they can still be seen and removed.
+        var units = manage ? await payers.UnitsAsync(groupId, ct) : [];
+        var rows = manage ? await db.BillPayers.AsNoTracking().Where(p => p.GroupId == groupId).ToListAsync(ct) : [];
+        BillPayerDto PayerDto(string unit, string name, bool current)
+        {
+            var row = rows.FirstOrDefault(r => r.Unit == unit);
+            var has = row?.PayMethodId is not null;
+            return new BillPayerDto(unit, name, row?.Id, has ? new PayMethodDto(row!.PayKind ?? PayKinds.Card, row.PayFunding, row.PayLabel ?? "Saved payment method",
+                row.PaySetAt is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null, row.PaySetBy) : null, has && row!.AutoPay, current, has ? payers.FeePercent(row!.PayKind, row.PayFunding) : 0);
+        }
+        var payerRows = units.Select(u => PayerDto(u.Unit, u.Name, true))
+            .Concat(rows.Where(r => r.PayMethodId is not null && units.All(u => u.Unit != r.Unit)).OrderBy(r => r.Name).Select(r => PayerDto(r.Unit, r.Name, false))).ToList();
         // The group's credit account, without the System Administrator's notes.
         var creditRows = manage ? await db.GroupCredits.AsNoTracking().Where(c => c.GroupId == groupId).OrderByDescending(c => c.Id).Take(100).ToListAsync(ct) : [];
         // After the group's billing was archived, the lines from before it are shown as one: what was carried over.
@@ -299,6 +431,8 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
             CreditCents = creditBalance,
             Bills = manage ? new BillSplitDto(BillSplits.Of(b), (await db.Restaurants.AsNoTracking().Where(r => r.GroupId == groupId && r.IsActive).OrderBy(r => r.Name).ToListAsync(ct))
                 .Select(r => new BillSetRow(r.Id, r.Name, string.IsNullOrWhiteSpace(r.BillSet) ? null : r.BillSet.Trim())).ToList()) : null,
+            Payers = payerRows,
+            PayCovered = terms.HasPayMethod,
             PrintFeeCents = terms.PrintFeeCents,
             MailMode = GroupPolicy.SiteMode(s) is var siteMode && siteMode != MailChoices.Each ? siteMode : GroupPolicy.Mode(b),
             MailModeSetBySite = GroupPolicy.SiteMode(s) != MailChoices.Each || !GroupPolicy.Decides(b, GroupChoice.Mode),

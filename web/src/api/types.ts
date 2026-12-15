@@ -360,6 +360,13 @@ export interface Invoice {
   paidAt?: string | null; paidHow?: string | null; surchargeCents: number
   /** What paying with the saved payment method would add (a credit card or a bank account). */
   payFeeCents: number
+  /**
+   * What pressing Pay would charge: the bill's own saved method when its restaurant or set has one (payOwn), else
+   * the group's; nothing when neither is saved. payFeePercent is that method's fee.
+   */
+  payWith?: string | null; payKind?: 'card' | 'bank' | null; payOwn?: boolean; payFeePercent?: number
+  /** The label of the saved method the bill was charged to, once it has been paid on the site. */
+  paidWith?: string | null
   paymentError?: string | null; lines: InvoiceLine[]
   /** The restaurant or set of restaurants the bill is for, when the group's month is split into several bills. */
   for?: string | null
@@ -370,7 +377,16 @@ export interface Invoice {
 export interface GroupCreditLine { at: string; kind: string; label: string; amountCents: number; invoiceNumber?: string | null }
 /** One line of the credit log as the System Administrator sees it, with the details entered. */
 export interface GroupCredit { id: number; groupId: number; group: string; at: string; kind: string; label: string; amountCents: number; details: string; by: string; invoiceNumber?: string | null }
+/**
+ * One of the bills a group's month is split into (a restaurant's, or a set's) and the payment method saved for it
+ * alone; with none it is paid with the group's. current is false for a method left from a bill the group no longer gets.
+ */
+export interface BillPayer { unit: string; name: string; id?: number | null; method?: PayMethod | null; autoPay: boolean; current: boolean; feePercent: number }
 export interface GroupBilling {
+  /** The bills that can have a payment method of their own. Administrators only. */
+  payers: BillPayer[]
+  /** Every bill the group would get has a saved method to be charged to: the group's, or one of its own for every restaurant. */
+  payCovered: boolean
   /** How the group has its month billed (one, restaurant or sets), and the set each restaurant is billed with. Administrators only. */
   bills?: { split: 'one' | 'restaurant' | 'sets'; sets: { restaurantId: number; restaurant: string; set?: string | null }[] } | null
   /** The group's unused credit, which comes off its next bills by itself, and the lines that make it up. */
@@ -416,6 +432,8 @@ export interface SystemInvoice extends Omit<Invoice, 'payFeeCents'> {
 export interface GroupBillingRow {
   groupId: number; group: string; active: boolean; feeCents?: number | null; effectiveFeeCents: number; limitCents?: number | null; effectiveLimitCents: number
   cardsThisMonth: number; billedThisMonthCents: number; owedCents: number; payLabel?: string | null; autoPay: boolean; billingEmail?: string | null
+  /** How many of the group's bills (a restaurant's, or a set's) have a saved payment method of their own. */
+  ownPayMethods: number
   /** Having cards printed and mailed is switched on for this group. */
   mailEnabled: boolean
   /** on, off or each (each restaurant decides); and live, test or each for real or test mailing. */

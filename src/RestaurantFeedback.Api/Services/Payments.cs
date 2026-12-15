@@ -56,7 +56,8 @@ public interface IPaymentProvider
 {
     string Description { get; }
     Task<(bool Ok, string Message)> TestKeyAsync(string key, CancellationToken ct = default);
-    Task<string> CreateCustomerAsync(string key, string name, string? email, int groupId, CancellationToken ct = default);
+    /// <param name="unit">The bill the customer pays ("r12", "s:north") when it is not the group's own: see BillPayers.</param>
+    Task<string> CreateCustomerAsync(string key, string name, string? email, int groupId, string? unit, CancellationToken ct = default);
     /// <summary>A page on the payment service where the group saves a bank account or card for later bills.</summary>
     Task<PaymentSetupLink> StartSetupAsync(string key, string customerId, string returnUrl, string cancelUrl, CancellationToken ct = default);
     /// <summary>What was saved on that page, or null when the person left without finishing.</summary>
@@ -100,9 +101,10 @@ public class StripePayments : IPaymentProvider
         }
     }
 
-    public async Task<string> CreateCustomerAsync(string key, string name, string? email, int groupId, CancellationToken ct = default)
+    public async Task<string> CreateCustomerAsync(string key, string name, string? email, int groupId, string? unit, CancellationToken ct = default)
     {
         var form = new List<KeyValuePair<string, string>> { new("name", name), new("metadata[groupId]", groupId.ToString()) };
+        if (!string.IsNullOrEmpty(unit)) form.Add(new("metadata[bill]", unit));
         if (!string.IsNullOrWhiteSpace(email)) form.Add(new("email", email));
         var e = await SendAsync(HttpMethod.Post, "v1/customers", key, form, null, ct);
         return Text(e, "id") ?? throw new PaymentException("Stripe did not say which customer it created.", answered: true);
@@ -249,8 +251,8 @@ public class SamplePayments : IPaymentProvider
     public string Description => "Sample payments (not Stripe)";
     public Task<(bool Ok, string Message)> TestKeyAsync(string key, CancellationToken ct = default) =>
         Task.FromResult((true, "Sample payments accepted the key (nothing is sent anywhere on this computer)."));
-    public Task<string> CreateCustomerAsync(string key, string name, string? email, int groupId, CancellationToken ct = default) =>
-        Task.FromResult($"cus_sample{groupId}");
+    public Task<string> CreateCustomerAsync(string key, string name, string? email, int groupId, string? unit, CancellationToken ct = default) =>
+        Task.FromResult($"cus_sample{groupId}{(unit is null ? "" : "_" + unit)}");
     public Task<PaymentSetupLink> StartSetupAsync(string key, string customerId, string returnUrl, string cancelUrl, CancellationToken ct = default)
     {
         var id = $"cs_sample{Interlocked.Increment(ref _count)}";
@@ -258,7 +260,10 @@ public class SamplePayments : IPaymentProvider
         return Task.FromResult(new PaymentSetupLink(id, returnUrl + (returnUrl.Contains('?') ? "&" : "?") + "session_id=" + id));
     }
     public Task<SavedMethod?> FinishSetupAsync(string key, string sessionId, string customerId, CancellationToken ct = default) =>
-        Task.FromResult<SavedMethod?>(new SavedMethod("pm_sample", PayKinds.Card, "credit", "Sample credit card ending 4242", null));
+        // A bill's own method (its customer carries the bill after "_") gets an ending of its own, so they can be told apart on screen.
+        Task.FromResult<SavedMethod?>(customerId.Contains('_')
+            ? new SavedMethod($"pm_sample_{customerId[(customerId.IndexOf('_') + 1)..]}", PayKinds.Card, "debit", $"Sample debit card ending {1000 + customerId.Sum(c => c) % 9000}", null)
+            : new SavedMethod("pm_sample", PayKinds.Card, "credit", "Sample credit card ending 4242", null));
     public Task<PaymentState> ChargeAsync(string key, ChargeRequest request, string idempotencyKey, CancellationToken ct = default) =>
         Task.FromResult(new PaymentState($"pi_sample_{idempotencyKey}", PayStates.Succeeded, null));
     public Task<PaymentState> GetPaymentAsync(string key, string id, CancellationToken ct = default) =>

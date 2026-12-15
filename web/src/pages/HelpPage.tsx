@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import { useAiOffered } from '../components/AiAssistant'
 import { Empty, Spinner } from '../components/ui'
 import TrainingVideo from '../components/TrainingVideo'
 
@@ -23,6 +24,8 @@ interface Topic {
  */
 export default function HelpPage() {
   const { user, has, isAdmin, isGroupWide, isTeamMember, overseeing, contextLoaded } = useAuth()
+  // The assistant's page is in the menu only of a group that has the assistant, so its topic is shown only then.
+  const aiOffered = useAiOffered(Boolean(user) && !overseeing && isAdmin)
   const [q, setQ] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
 
@@ -156,12 +159,33 @@ export default function HelpPage() {
       ),
     },
     {
-      id: 'billing', title: 'Billing', words: 'bill invoice pay payment method card bank price cost monthly credit free cards', show: isAdmin,
+      id: 'assistant', title: 'Set up the assistant', words: 'ai assistant process levels reward face switch on off configuration requests usage', show: isAdmin && aiOffered === true,
+      links: [{ to: '/assistant', label: 'Open AI Assistant' }],
+      body: (
+        <>
+          <p><strong>AI Assistant</strong>, under Configuration in the menu, holds your investment group’s choices for the assistant on Enter Card.</p>
+          <ul>
+            <li>Switch it on or off for all restaurants, where that is yours to decide.</li>
+            <li>Tick the levels to offer. With one, Enter Card has a single Process button; with several, whoever enters the card chooses each time.</li>
+            <li>Choose the reward each face stands for. Whoever enters the card can still pick another.</li>
+            <li>The list at the bottom shows every press of Process in a month. What it cost is on your monthly bill, on Billing.</li>
+          </ul>
+          <p>Each change saves as you make it and says “Saved.”</p>
+        </>
+      ),
+    },
+    {
+      id: 'billing', title: 'Billing', words: 'bill invoice pay payment method card bank price cost monthly credit free cards each restaurant own account separate split automatic', show: isAdmin,
       links: [{ to: '/billing', label: 'Open Billing' }],
       body: (
         <>
           <p><strong>Billing</strong> shows what the group is billed each month for cards mailed for you and cards you print yourself, any free cards or credit you still have, and how the bill is paid.</p>
           <p>A payment method is added on a secure page of the payment company’s own. Card and bank numbers are never typed into this site or kept by it.</p>
+          <p>
+            <strong>Each restaurant paying its own bill.</strong> Under <strong>How you are billed</strong>, choose a bill for each restaurant (or for sets of
+            restaurants you put together). <strong>Who pays each bill</strong> then lists them: press <strong>Add its own</strong> beside one to save a bank account or card
+            for that bill alone. A bill with none of its own is paid with your investment group’s payment method. Each one has its own automatic payment.
+          </p>
         </>
       ),
     },
@@ -194,7 +218,7 @@ export default function HelpPage() {
     },
   // Permissions change who sees what; `has` is a new function each render, so the user object stands for them.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [user, isAdmin, isGroupWide, isTeamMember, canSend, above])
+  ], [user, isAdmin, isGroupWide, isTeamMember, canSend, above, aiOffered])
 
   if (!contextLoaded) return <Spinner />
 

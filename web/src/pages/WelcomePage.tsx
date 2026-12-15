@@ -563,9 +563,9 @@ function AssistantStep({ o }: { o: Onboarding }) {
         <dt>Now</dt>
         <dd>{a.on ? <><Badge kind="ok">on</Badge> {a.level.includes(' and ') ? `with a choice of levels (${a.level})` : `at the ${a.level} level`}, {a.price} a request.</> : <><Badge kind="neutral">off</Badge> Nobody sees it until it is switched on.</>}</dd>
         <dt>Who decides</dt>
-        <dd>{a.groupDecides ? 'Your investment group. Switch it on or off, and choose its levels and rewards, on Billing.' : 'The people who run the site switched it on for you. You choose its levels and rewards on Billing.'}</dd>
+        <dd>{a.groupDecides ? 'Your investment group. Switch it on or off, and choose its levels and rewards, on AI Assistant, under Configuration in the menu.' : 'The people who run the site switched it on for you. You choose its levels and rewards on AI Assistant, under Configuration in the menu.'}</dd>
       </dl>
-      <p><Link className="btn" to="/billing" target="_blank" rel="noreferrer">Open the assistant’s settings on Billing</Link></p>
+      <p><Link className="btn" to="/assistant" target="_blank" rel="noreferrer">Open the assistant’s settings</Link></p>
     </>
   )
 }

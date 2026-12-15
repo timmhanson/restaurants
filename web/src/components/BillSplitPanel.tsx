@@ -39,7 +39,8 @@ export default function BillSplitPanel({ data, onSaved }: { data: GroupBilling; 
       <h2>How you are billed</h2>
       <p className="muted">
         Each month’s cards can come as one bill for everything, a bill for each restaurant, or bills for sets of restaurants you put together (for example by
-        owner or by area). It applies from the next bills created; bills you already have stay as they are.{' '}
+        owner or by area). It applies from the next bills created; bills you already have stay as they are. A restaurant’s bill, or a set’s, can be paid from a
+        bank account or card of its own: see “Who pays each bill” below.{' '}
         {status === 'saving' ? 'Saving…' : status === 'saved' ? <strong>Saved.</strong> : ''}
       </p>
       {error && <Alert kind="error" onClose={() => setError(null)}>{error}</Alert>}

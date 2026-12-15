@@ -144,7 +144,7 @@ export function AiCardPanel({ restaurantId, mood, onFilled, onMood }: {
   )
 }
 
-// ---- The group's own panel (on Billing): on or off, the level, the rewards, and every request ------------------
+// ---- The group's own panel (Configuration, AI Assistant): on or off, the level, the rewards, and every request ----
 
 /** Whether the person kept the assistant's face and reward on the card they saved, or changed them. */
 const changed = (r: AiRequestRow) => {
@@ -191,10 +191,25 @@ const requestColumns = (withRestaurant: boolean, onOpen: (r: AiRequestRow) => vo
 ]
 
 /**
- * The AI assistant for an investment group, on its Billing page: whether it is on (and whose decision that is), the
+ * The AI assistant for an investment group, on its AI Assistant page under Configuration: whether it is on (and whose decision that is), the
  * level the group has chosen with what each costs, the reward each face stands for, what has been spent this month
  * against the limit, and every request with the card it was for. Each change saves as it is made.
  */
+/**
+ * Whether the assistant is something this group has (on, or the group's own to switch on), which is when its page
+ * is in the menu. Null until the answer is in, and for anyone who is not one of the group's administrators or owners.
+ */
+export function useAiOffered(applies: boolean) {
+  const [offered, setOffered] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!applies) return setOffered(null)
+    let live = true
+    api.get<AiSettings>('/ai/settings').then((s) => { if (live) setOffered(s.on || s.decidedBy !== 'site') }).catch(() => { if (live) setOffered(false) })
+    return () => { live = false }
+  }, [applies])
+  return offered
+}
+
 export function AiGroupPanel() {
   const [s, setS] = useState<AiSettings | null>(null)
   const [usage, setUsage] = useState<AiUsageList | null>(null)
@@ -226,15 +241,15 @@ export function AiGroupPanel() {
     }
   }
 
-  if (!s) return error ? <div className="panel"><h2>AI assistant</h2><Alert kind="error">{error}</Alert></div> : null
-  // Nothing to show a group the assistant has not been offered to.
-  if (!s.on && s.decidedBy === 'site') return null
+  if (!s) return error ? <div className="panel"><Alert kind="error">{error}</Alert></div> : <Spinner label="Loading…" />
+  // A group the assistant has not been offered to has nothing to set (and no link here in its menu).
+  if (!s.on && s.decidedBy === 'site') return <div className="panel"><p className="muted" style={{ margin: 0 }}>The assistant is not offered to your investment group. Ask the people who run the site.</p></div>
   const offered = s.levels.filter((l) => (s.offered ?? [s.level]).includes(l.id))
   const level = offered[0] ?? s.levels.find((l) => l.id === s.level)
   const bySite = s.decidedBy === 'site'
   return (
     <div className="panel">
-      <h2>AI assistant {s.on ? <Badge kind="ok">on</Badge> : <Badge kind="neutral">off</Badge>}</h2>
+      <h2>How it is set up {s.on ? <Badge kind="ok">on</Badge> : <Badge kind="neutral">off</Badge>}</h2>
       <p className="muted">
         On Enter Card, the assistant reads what someone types about a guest’s visit and fills in the card, picks how upset the guest was (which sets the
         reward) and drafts an email to the guest. A person always checks it before the card is saved. You are charged for each press of Process, on your monthly bill.
@@ -518,7 +533,7 @@ export function AiGroupEditor({ groupId }: { groupId: number }) {
         <label className={choice === 'group' ? 'selected' : ''}>
           <input type="radio" name="ai-choice" checked={choice === 'group'} disabled={busy} onChange={() => void save({ groupDecides: true })} />
           <span className="source-label">The group decides</span>
-          <span className="source-hint">Its administrators (and owners you allow) switch it on or off on their Billing page. It is {g.on ? 'on' : 'off'} now.</span>
+          <span className="source-hint">Its administrators (and owners you allow) switch it on or off on their AI Assistant page, under Configuration. It is {g.on ? 'on' : 'off'} now.</span>
         </label>
       </div>
       <div className="form-row" style={{ marginTop: '0.75rem' }}>

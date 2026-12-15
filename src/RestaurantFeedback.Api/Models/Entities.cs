@@ -472,6 +472,33 @@ public class GroupBilling
 }
 
 /// <summary>
+/// A payment method of its own for one of a group's bills: a restaurant's bill, or the bill of a set of restaurants,
+/// when the group has its month split into several (BillSplits). A bill whose unit has none is paid with the
+/// group's own method (GroupBilling). As there, no card or bank number is stored: only the payment service's
+/// references and a label. Always found through BillPayers, never read straight from here to decide who pays.
+/// </summary>
+public class BillPayer
+{
+    public int Id { get; set; }
+    public int GroupId { get; set; }
+    /// <summary>The bill it pays, as on MailInvoice.Unit: "r12" for a restaurant, "s:north" for a set.</summary>
+    public string Unit { get; set; } = "";
+    /// <summary>How that read when the method was saved (the restaurant's or the set's name).</summary>
+    public string Name { get; set; } = "";
+    public string? PayCustomerId { get; set; }
+    public string? PayMethodId { get; set; }
+    /// <summary>card or bank.</summary>
+    public string? PayKind { get; set; }
+    public string? PayFunding { get; set; }
+    public string? PayLabel { get; set; }
+    public string? PayMandateId { get; set; }
+    public DateTime? PaySetAt { get; set; }
+    public string? PaySetBy { get; set; }
+    /// <summary>Charge this method by itself when a bill for its unit is issued.</summary>
+    public bool AutoPay { get; set; }
+}
+
+/// <summary>
 /// One notification from Stripe (its webhook), kept whole after its signature was checked. Payload is everything
 /// Stripe sent; the other columns are read out of it so the list can be searched and shown. See PaymentNotifications.
 /// </summary>
@@ -632,6 +659,8 @@ public class MailInvoice
     public string? PaidHow { get; set; }
     public string? PaidNote { get; set; }
     public string? PaidBy { get; set; }
+    /// <summary>The label of the saved payment method it was charged to ("Visa credit card ending 4242"), when it was paid on the site.</summary>
+    public string? PaidWith { get; set; }
     /// <summary>The credit card fee added when it was paid by credit card, on top of TotalCents.</summary>
     public int SurchargeCents { get; set; }
     /// <summary>The payment service's reference for the payment, and how many payments have been tried (part of the key that stops a double charge).</summary>

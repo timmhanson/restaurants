@@ -27,7 +27,7 @@ namespace RestaurantFeedback.Api.Controllers;
 [ApiController]
 [Route("api/ai")]
 [Authorize]
-public class AiAssistantController(AppDbContext db, CurrentUserProvider users, IGroupSettingsStore settingsStore, IAiDrafter drafter, AiLedger ledger, AiOptions options, AuditService audit, FreeUses freeUses, SiteMailing siteMailing) : ControllerBase
+public class AiAssistantController(AppDbContext db, CurrentUserProvider users, IGroupSettingsStore settingsStore, IAiDrafter drafter, AiLedger ledger, AiOptions options, AuditService audit, FreeUses freeUses, SiteMailing siteMailing, BillPayers payers) : ControllerBase
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -41,8 +41,12 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
     public static List<AiLevelDto> Levels(AiLevel? max = null) =>
         AiLevels.All.Select(l => new AiLevelDto(l.Id, l.Label, l.Says, l.PriceMills, AiLevels.Price(l.PriceMills)) { Allowed = max is null || AiLevels.Within(l, max) }).ToList();
 
-    /// <summary>The group must have a payment method saved (the site's rule, or its own) and has none.</summary>
-    private bool MustPayFirst(GroupBilling? b) => (b?.RequirePayMethod ?? siteMailing.Billing.RequirePaymentMethod) && b?.PayMethodId is null;
+    /// <summary>
+    /// The group must have a payment method saved (the site's rule, or its own) and has none that its bills could
+    /// be charged to: neither its own, nor one for every restaurant's bill.
+    /// </summary>
+    private async Task<bool> MustPayFirst(GroupBilling? b, int groupId, CancellationToken ct) =>
+        (b?.RequirePayMethod ?? siteMailing.Billing.RequirePaymentMethod) && !await payers.CoveredAsync(groupId, ct);
 
     private Task<GroupBilling?> Row(int groupId, CancellationToken ct) => db.GroupBilling.FirstOrDefaultAsync(b => b.GroupId == groupId, ct);
 
@@ -59,7 +63,7 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
         var freeLeft = await freeUses.LeftAsync(groupId, FreeKinds.Assistant, ct);
         return new AiConfigDto(true, rules.Level.Label, rules.Level.PriceMills, AiLevels.Price(rules.Level.PriceMills), Faces(await settingsStore.GetAsync(groupId, ct)))
         {
-            FreeLeft = freeLeft, NeedsPayMethod = freeLeft == 0 && MustPayFirst(billing),
+            FreeLeft = freeLeft, NeedsPayMethod = freeLeft == 0 && await MustPayFirst(billing, groupId, ct),
             Levels = rules.Levels.Select(l => new AiLevelDto(l.Id, l.Label, l.Says, l.PriceMills, AiLevels.Price(l.PriceMills))).ToList()
         };
     }
@@ -98,7 +102,7 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
         // A free use if the group has any left (a trial, or given by the System Administrator). After those, a press is
         // charged to the group's bill, which needs a way to pay on file wherever the group must have one.
         var isFree = await freeUses.LeftAsync(groupId, FreeKinds.Assistant, ct) > 0;
-        if (!isFree && MustPayFirst(await Row(groupId, ct)))
+        if (!isFree && await MustPayFirst(await Row(groupId, ct), groupId, ct))
         {
             await audit.LogAsync(me, "AiAssistantNeedsPayMethod", "Group", groupId, new { Level = level.Label }, restaurant.Id);
             return BadRequest(new { code = "NeedsPayMethod", message = "Your investment group\u2019s free uses of the assistant are used up. To keep using it, an administrator adds a payment method on Billing. Until then, fill in the card yourself." });

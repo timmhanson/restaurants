@@ -73,6 +73,11 @@ See README.md for the architecture, roles and deployment.
 - **Card and bank numbers never touch the site.** Payment methods are entered on Stripe's own page; store only
   Stripe's references and a label. A charge needs the amount confirmed by the person (or automatic payment they
   switched on), an idempotency key so a bill cannot be charged twice, and an audit row.
+- **A bill is charged to its own payment method when its restaurant or set has one, else to the group's**
+  (`BillPayer`, Billing's "Who pays each bill"). Ask `BillPayers` (`ForAsync`, `ForGroupAsync`, `CoveredAsync`) what a
+  bill is charged to, its fee, and whether a group can pay; never read `GroupBilling.PayMethodId` to decide. A
+  bill's own method follows its own automatic-payment switch, never the group's. Only the group's administrators
+  save, replace or remove one, each with an audit row tagged with the restaurant.
 - **What an outside service tells the site is kept, and kept private.** Stripe's notifications are stored whole
   (`StripeEvent`) after their signature is checked, shown only in the System Administrator's Billing area, and never
   copied into the application log, the audit log's details or anything a group can read.
@@ -94,7 +99,8 @@ See README.md for the architecture, roles and deployment.
   charged when it fails. Pressing Process needs `UseAiAssistant` (never the team login). A group may offer several levels
   (`GroupBilling.AiLevels`): each gets its own button with its description and price, the cheapest first; one level keeps the
   single Process button. Prices are in tenths of a cent. Groups see "the assistant" and its levels, never Claude's
-  or Anthropic's name. What a person types for it is kept on the request only, never in the audit or interaction
+  or Anthropic's name. A group's own choices for it are on AI Assistant under Configuration (`AssistantPage`), never on
+  Billing, which only shows what it cost. What a person types for it is kept on the request only, never in the audit or interaction
   logs, and is always treated as material to read, not instructions. Having the card designed ("Design it for me")
   is free to groups but capped by tries per group, logged the same way (kind "design"), and whatever the model
   answers is made safe to print (`AiDesign.Safe`) before anyone sees it.

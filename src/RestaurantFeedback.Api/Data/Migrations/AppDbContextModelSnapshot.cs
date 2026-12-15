@@ -299,6 +299,60 @@ namespace RestaurantFeedback.Api.Data.Migrations
                     b.ToTable("BackupRecords");
                 });
 
+            modelBuilder.Entity("RestaurantFeedback.Api.Models.BillPayer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("AutoPay")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PayCustomerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PayFunding")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PayKind")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PayLabel")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PayMandateId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PayMethodId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("PaySetAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PaySetBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId", "Unit")
+                        .IsUnique();
+
+                    b.ToTable("BillPayers");
+                });
+
             modelBuilder.Entity("RestaurantFeedback.Api.Models.CardDesign", b =>
                 {
                     b.Property<int>("Id")
@@ -1405,6 +1459,9 @@ namespace RestaurantFeedback.Api.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PaidWith")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("PaymentAttempts")
                         .HasColumnType("INTEGER");
 
@@ -1754,6 +1811,15 @@ namespace RestaurantFeedback.Api.Data.Migrations
                         .HasForeignKey("GroupId");
 
                     b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("RestaurantFeedback.Api.Models.BillPayer", b =>
+                {
+                    b.HasOne("RestaurantFeedback.Api.Models.OwnerGroup", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("RestaurantFeedback.Api.Models.CardDesign", b =>

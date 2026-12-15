@@ -511,3 +511,11 @@ details.audit-details summary { cursor: pointer; color: var(--accent); font-size
   .training-video-play-icon { width: 3.75rem; height: 3.75rem; }
   .training-video-play-icon::after { border-width: 0.75rem 0 0.75rem 1.2rem; }
 }
+
+/* Billing: each bill that can have a payment method of its own. What it is and how it is paid on the left, its
+   buttons on the right; on a phone the buttons drop below. */
+.payer-list { display: grid; }
+.payer-row { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: flex-start; justify-content: space-between; padding: 0.75rem 0; border-top: 1px solid var(--line); }
+.payer-row:first-child { border-top: 0; padding-top: 0; }
+.payer-row:last-child { padding-bottom: 0; }
+.payer-what { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }

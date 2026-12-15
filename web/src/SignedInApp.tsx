@@ -19,6 +19,7 @@ import RequestsPage from './pages/RequestsPage'
 import DefaultsPage from './pages/DefaultsPage'
 import MarketingLocationsPage from './pages/MarketingLocationsPage'
 import BillingPage from './pages/BillingPage'
+import AssistantPage from './pages/AssistantPage'
 import CardDesignPage from './pages/CardDesignPage'
 import MailCardsPage from './pages/MailCardsPage'
 import VerifyCardPage from './pages/VerifyCardPage'
@@ -109,6 +110,7 @@ export default function SignedInApp() {
         <Route path="/settings" element={<Guard home={home} allow={inGroup && isGroupWide}><SettingsPage /></Guard>} />
         <Route path="/card-design" element={<Guard home={home} allow={inGroup && isAdmin}><CardDesignPage /></Guard>} />
         <Route path="/billing" element={<Guard home={home} allow={inGroup && isAdmin}><BillingPage /></Guard>} />
+        <Route path="/assistant" element={<Guard home={home} allow={inGroup && isAdmin}><AssistantPage /></Guard>} />
         <Route path="/system-billing" element={<Guard home={home} allow={overseeing}><SystemBillingPage /></Guard>} />
         <Route path="/audit" element={<Guard home={home} allow={perm('ViewAudit')}><AuditPage /></Guard>} />
         <Route path="/groups" element={<Guard home={home} allow={overseeing}><GroupsPage /></Guard>} />

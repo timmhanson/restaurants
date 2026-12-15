@@ -648,7 +648,10 @@ public class SystemAdminController(AppDbContext db, AppInfo app, IWebHostEnviron
             {
                 b.PayCustomerId = null; b.PayMethodId = null; b.PayKind = null; b.PayFunding = null; b.PayLabel = null; b.PayMandateId = null; b.PaySetAt = null; b.PaySetBy = null; b.AutoPay = false;
             }
-            cleared = saved.Count;
+            // A bill's own method belongs to the old account too. The row goes: a new one is made when a method is saved again.
+            var own = await db.BillPayers.ToListAsync(ct);
+            db.BillPayers.RemoveRange(own);
+            cleared = saved.Count + own.Count(p => p.PayMethodId is not null);
             await db.SaveChangesAsync(ct);
         }
         await audit.LogAsync(me, "StripeKeySet", details: new { KeyEnding = key[^4..], TestKey = StripePayments.IsKeyForTest(key), Restricted = key.StartsWith("rk_"), PaymentMethodsCleared = cleared });
@@ -704,7 +707,7 @@ public class SystemAdminController(AppDbContext db, AppInfo app, IWebHostEnviron
     private async Task<StripeAccountDto> StripeDto(CancellationToken ct)
     {
         var a = payAccount.Current;
-        var groups = await db.GroupBilling.CountAsync(b => b.PayMethodId != null, ct);
+        var groups = await db.GroupBilling.CountAsync(b => b.PayMethodId != null, ct) + await db.BillPayers.CountAsync(p => p.PayMethodId != null, ct);
         var hook = payAccount.WebhookSecret;
         DateTime? last = payAccount.LastNotificationAt;
         return a is null

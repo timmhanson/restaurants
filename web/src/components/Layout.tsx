@@ -7,6 +7,7 @@ import { track } from '../api/tracker'
 import Brand from './Brand'
 import FollowUpNotice, { useFollowUpSummary } from './FollowUpNotice'
 import SetupNotice, { useOnboarding } from './SetupNotice'
+import { useAiOffered } from './AiAssistant'
 
 /** How many Contact Us requests are waiting, for the System Administrator's menu. Asked again when one is handled. */
 function useRequestsWaiting(on: boolean) {
@@ -51,6 +52,8 @@ export default function Layout() {
   // A new group's administrators are welcomed and walked through set-up; it stays in their menu until it is finished.
   const setUp = useOnboarding()
   const requestsWaiting = useRequestsWaiting(overseeing)
+  // The assistant's own page is in the menu of a group that has the assistant, or may switch it on.
+  const aiOffered = useAiOffered(Boolean(user) && !overseeing && isAdmin)
   const links: { to: string; label: string; show: boolean; section?: string; count?: number }[] = overseeing
     ? [
         { to: '/overview', label: 'Overview', show: true, section: 'Oversee' },
@@ -83,6 +86,7 @@ export default function Layout() {
         { to: '/permissions', label: 'Permissions', show: isGroupWide, section: 'Configuration' },
         { to: '/settings', label: 'Settings', show: isGroupWide, section: 'Configuration' },
         { to: '/card-design', label: 'Card Design', show: isAdmin, section: 'Configuration' },
+        { to: '/assistant', label: 'AI Assistant', show: isAdmin && aiOffered === true, section: 'Configuration' },
       ]
 
   const groupName = isSuperAdmin ? groups.find((g) => g.id === groupId)?.name : user.groupName

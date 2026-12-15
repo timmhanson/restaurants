@@ -293,6 +293,8 @@ public class PostGridTests(ApiFactory factory)
     public async Task Monthly_bills_are_created_once_emailed_paid_on_the_site_or_marked_paid_and_can_be_required_before_mailing()
     {
         var (owner, admin, site, rid, groupId) = await SetUpAsync(LiveKey);
+        // Bank payments of other tests' bills may have arrived for this group already: count from here.
+        var arrivedBefore = await Db(db => Task.FromResult(db.AuditLogs.Count(a => a.Action == "MailBillPaymentArrived" && a.GroupId == groupId)));
         await SaveSettings(site, s => { s.CostCents = 90; s.FeeCents = 6; s.DueDays = 15; s.EmailBills = true; s.PrintBills = false; s.CardFeePercent = 3m; s.BankFeePercent = 1m; s.RequirePaymentMethod = false; s.BusinessName = "Hanson Mailing"; });
         Assert.Equal(HttpStatusCode.OK, (await site.PutAsJsonAsync($"/api/system/billing/groups/{groupId}", new GroupBillingTermsRequest(null, 1_000_000))).StatusCode);
         // The publishable key is refused; a restricted key is what the site asks for.
@@ -449,7 +451,7 @@ public class PostGridTests(ApiFactory factory)
         Assert.Equal("paid", await StatusOfSecond());
         Assert.Equal(HttpStatusCode.OK, (await stripe.SendAsync(Notify(hookSecret, DateTimeOffset.UtcNow))).StatusCode);
         Assert.NotNull((await site.GetFromJsonAsync<StripeAccountDto>("/api/system/stripe"))!.LastNotificationAt);
-        Assert.True(await Db(db => Task.FromResult(db.AuditLogs.Count(a => a.Action == "MailBillPaymentArrived" && a.GroupId == groupId) == 1)));
+        Assert.Equal(arrivedBefore + 1, await Db(db => Task.FromResult(db.AuditLogs.Count(a => a.Action == "MailBillPaymentArrived" && a.GroupId == groupId))));
         Assert.False(await Db(db => Task.FromResult(db.AuditLogs.ToList().Any(a => (a.Details ?? "").Contains(hookSecret)))));
 
         // Everything Stripe sent is kept, once: the repeat is counted on the same row, and what was refused is not kept at all.
@@ -1733,6 +1735,204 @@ public class PostGridTests(ApiFactory factory)
                 foreach (var b in db.GroupBilling.Where(b => b.GroupId == groupId)) b.BillSplit = "one";
                 return await db.SaveChangesAsync();
             });
+        }
+    }
+
+    [Fact]
+    public async Task A_restaurants_bill_is_paid_with_a_method_of_its_own_and_the_rest_with_the_groups()
+    {
+        var (owner, admin, site, rid, groupId) = await SetUpAsync();
+        await SaveSettings(site, s => { s.CostCents = 90; s.FeeCents = 10; s.ChargeHandPrintFee = true; s.HandPrintCents = 100; s.EmailBills = false; s.PrintBills = false; s.CardFeePercent = 3m; s.BankFeePercent = 1m; s.RequirePaymentMethod = true; });
+        Assert.Equal(HttpStatusCode.OK, (await site.PutAsJsonAsync($"/api/system/billing/groups/{groupId}", new GroupBillingTermsRequest(null, 1_000_000))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await site.PutAsJsonAsync("/api/system/stripe", new StripeKeyRequest("rk_test_fake-key-for-unit-tests-STRP"))).StatusCode);
+        var start = MailLedger.MonthStart(DateTime.UtcNow).AddMonths(-8);
+        var month = MailLedger.MonthKey(start);
+        var mine = new List<int>();
+        var second = 0;
+        var creditFix = 0;
+        async Task<GroupBillingDto> Mine() => (await admin.GetFromJsonAsync<GroupBillingDto>("/api/billing"))!;
+        async Task<List<InvoiceDto>> Bills() => (await Mine()).Invoices.Where(i => i.Month == month).ToList();
+        async Task Issue() => Assert.Equal(HttpStatusCode.OK, (await site.PostAsJsonAsync("/api/system/billing/issue", new IssueBillsRequest(month))).StatusCode);
+        async Task Round()
+        {
+            using var scope = factory.Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<BillingService>().RunScheduledAsync();
+        }
+        async Task<BillingActionResult> Finish(int payer, string session = "cs_test_1") =>
+            (await (await admin.PostAsJsonAsync($"/api/billing/payers/{payer}/finish", new PaySetupFinish(session))).Content.ReadFromJsonAsync<BillingActionResult>())!;
+        async Task<BillingActionResult> Pay(InvoiceDto bill, int cents) =>
+            (await (await admin.PostAsJsonAsync($"/api/billing/invoices/{bill.Id}/pay", new PayInvoiceRequest(cents))).Content.ReadFromJsonAsync<BillingActionResult>())!;
+        List<ChargeRequest> ChargesFor(string number) { lock (factory.Payments.Charges) return factory.Payments.Charges.Where(c => c.Request.Metadata["invoice"] == number).Select(c => c.Request).ToList(); }
+        // The group starts with no payment method of its own and no credit, whatever other tests left.
+        var had = await Db(async db =>
+        {
+            var b = db.GroupBilling.Single(x => x.GroupId == groupId);
+            var before = (b.PayCustomerId, b.PayMethodId, b.PayKind, b.PayFunding, b.PayLabel, b.PayMandateId, b.AutoPay, b.RequirePayMethod);
+            b.PayMethodId = null; b.AutoPay = false; b.RequirePayMethod = null;
+            var credit = db.GroupCredits.Where(c => c.GroupId == groupId).Sum(c => (int?)c.AmountCents) ?? 0;
+            if (credit != 0)
+            {
+                var fix = new GroupCredit { GroupId = groupId, AmountCents = -credit, Kind = CreditKinds.Applied, Details = "test: own payers", CreatedBy = "test" };
+                db.GroupCredits.Add(fix);
+                await db.SaveChangesAsync();
+                creditFix = fix.Id;
+            }
+            await db.SaveChangesAsync();
+            return before;
+        });
+        try
+        {
+            // A second restaurant, and cards both restaurants printed themselves in a month that is over: 2.00 and 1.00.
+            var made = await admin.PostAsJsonAsync("/api/restaurants", new RestaurantRequest { Name = "Own Payer Second", StreetAddress = "2 Test St", City = "Joliet", State = "IL", Zip = "60431" });
+            Assert.True(made.IsSuccessStatusCode);
+            second = (await made.Content.ReadFromJsonAsync<RestaurantDto>())!.Id;
+            var firstName = (await admin.GetFromJsonAsync<List<RestaurantDto>>("/api/restaurants?all=true"))!.Single(r => r.Id == rid).Name;
+            foreach (var (restaurant, name) in new[] { (rid, "Payer A"), (rid, "Payer B"), (second, "Payer C") })
+                mine.Add((await Create(admin, Card(restaurant, name))).Id);
+            Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/api/comments/printed", new PrintedRequest(mine.ToArray(), true, "stamp"))).StatusCode);
+            await Db(async db =>
+            {
+                foreach (var c in db.Comments.Where(c => mine.Contains(c.Id))) c.PrintFeeAt = start.AddDays(3);
+                return await db.SaveChangesAsync();
+            });
+
+            // With one bill for everything, no bill can have a method of its own.
+            Assert.Empty((await Mine()).Payers);
+            Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/billing/payers/start", new BillPayerStart($"r{rid}"))).StatusCode);
+
+            // A bill for each restaurant: each can have one, and none has yet. Only the group's administrators save them.
+            Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/billing/split", new BillSplitRequest("restaurant", null))).StatusCode);
+            var none = await Mine();
+            Assert.Equal(new[] { $"r{rid}", $"r{second}" }.Order(), none.Payers.Where(p => p.Current).Select(p => p.Unit).Order());
+            Assert.All(none.Payers, p => Assert.Null(p.Method));
+            Assert.False(none.PayCovered);
+            Assert.Empty((await owner.GetFromJsonAsync<GroupBillingDto>("/api/billing"))!.Payers);
+            Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync("/api/billing/payers/start", new BillPayerStart($"r{rid}"))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/billing/payers/start", new BillPayerStart("r987654"))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/billing/payers/start", new BillPayerStart(null))).StatusCode);
+
+            // The first restaurant saves a debit card on the payment service's page, under a record of its own there.
+            var begun = (await (await admin.PostAsJsonAsync("/api/billing/payers/start", new BillPayerStart($"r{rid}"))).Content.ReadFromJsonAsync<PaySetupStart>())!;
+            Assert.StartsWith("https://pay.test/", begun.Url);
+            var firstPayer = (await Mine()).Payers.Single(p => p.Unit == $"r{rid}").Id!.Value;
+            Assert.Contains(Uri.EscapeDataString($"payer={firstPayer}"), begun.Url);
+            Assert.Contains(factory.Payments.Customers, c => c.Unit == $"r{rid}" && c.Name.StartsWith(firstName));
+            Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync($"/api/billing/payers/{firstPayer}/finish", new PaySetupFinish("cs_test_1"))).StatusCode);
+            Assert.False((await Finish(firstPayer, "cs_abandoned")).Ok);
+            factory.Payments.NextMethod = new SavedMethod("pm_own_first", PayKinds.Card, "debit", "Visa debit card ending 1111", null);
+            var savedFirst = await Finish(firstPayer);
+            Assert.True(savedFirst.Ok);
+            Assert.Contains(firstName, savedFirst.Message);
+            Assert.Equal("Visa debit card ending 1111", savedFirst.Billing.Payers.Single(p => p.Unit == $"r{rid}").Method!.Label);
+            // The group's own method is untouched, and one restaurant without a method means not every bill can be paid yet.
+            Assert.Null(savedFirst.Billing.Method);
+            Assert.False(savedFirst.Billing.PayCovered);
+
+            // The second saves a bank account. Now every bill has something to be charged to, with no method for the group at all.
+            Assert.True((await admin.PostAsJsonAsync("/api/billing/payers/start", new BillPayerStart($"r{second}"))).IsSuccessStatusCode);
+            var secondPayer = (await Mine()).Payers.Single(p => p.Unit == $"r{second}").Id!.Value;
+            factory.Payments.NextMethod = new SavedMethod("pm_own_second", PayKinds.Bank, null, "Test Bank account ending 2222", "mandate_2");
+            var savedSecond = await Finish(secondPayer);
+            Assert.Contains("1% bank account fee", savedSecond.Message);
+            Assert.True(savedSecond.Billing.PayCovered);
+
+            // The month's two bills each say what they would be charged to, with that method's fee.
+            await Issue();
+            var bills = await Bills();
+            var a = bills.Single(b => b.For == firstName);
+            var c2 = bills.Single(b => b.For == "Own Payer Second");
+            Assert.Equal((200, "Visa debit card ending 1111", true, 0), (a.DueCents, a.PayWith, a.PayOwn, a.PayFeeCents));
+            Assert.Equal((100, "Test Bank account ending 2222", true, 1), (c2.DueCents, c2.PayWith, c2.PayOwn, c2.PayFeeCents));
+
+            // Paying the first: its own card is charged, under its own record, for exactly what was confirmed.
+            Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync($"/api/billing/invoices/{a.Id}/pay", new PayInvoiceRequest(206))).StatusCode);
+            var paidA = await Pay(a, 200);
+            Assert.True(paidA.Ok);
+            var chargeA = Assert.Single(ChargesFor(a.Number));
+            Assert.Equal(($"cus_test{groupId}_r{rid}", "pm_own_first", 200), (chargeA.CustomerId, chargeA.MethodId, chargeA.AmountCents));
+            Assert.Equal(("paid", "Visa debit card ending 1111"), (paidA.Billing.Invoices.Single(i => i.Id == a.Id).Status, paidA.Billing.Invoices.Single(i => i.Id == a.Id).PaidWith));
+
+            // Automatic payment is switched on for one bill's method by itself: the round charges the second's bank account.
+            Assert.Equal(HttpStatusCode.Forbidden, (await owner.PutAsJsonAsync($"/api/billing/payers/{secondPayer}/auto-pay", new AutoPayRequest(true))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync($"/api/billing/payers/{secondPayer}/auto-pay", new AutoPayRequest(true))).StatusCode);
+            await Round();
+            await Round();
+            var chargeC = Assert.Single(ChargesFor(c2.Number));
+            Assert.Equal(($"cus_test{groupId}_r{second}", "pm_own_second", 101, "mandate_2"), (chargeC.CustomerId, chargeC.MethodId, chargeC.AmountCents, chargeC.MandateId));
+            Assert.Equal("processing", (await Bills()).Single(i => i.Id == c2.Id).Status);
+            // Its method cannot be removed while that payment is on its way; the other restaurant's can be replaced or removed meanwhile.
+            Assert.Equal(HttpStatusCode.BadRequest, (await admin.DeleteAsync($"/api/billing/payers/{secondPayer}")).StatusCode);
+            factory.Payments.Settle((await Billing(site)).Invoices.Single(i => i.Id == c2.Id).PaymentRef!);
+            await Round();
+            Assert.Equal(("paid", "Test Bank account ending 2222"), ((await Billing(site)).Invoices.Single(i => i.Id == c2.Id).Status, (await Billing(site)).Invoices.Single(i => i.Id == c2.Id).PaidWith));
+            Assert.Equal(HttpStatusCode.Forbidden, (await owner.DeleteAsync($"/api/billing/payers/{secondPayer}")).StatusCode);
+            var removed = (await (await admin.DeleteAsync($"/api/billing/payers/{secondPayer}")).Content.ReadFromJsonAsync<GroupBillingDto>())!;
+            Assert.Equal(((PayMethodDto?)null, false, false), (removed.Payers.Single(p => p.Unit == $"r{second}").Method, removed.Payers.Single(p => p.Unit == $"r{second}").AutoPay, removed.PayCovered));
+            Assert.Equal(1, (await Billing(site)).Groups.Single(g => g.GroupId == groupId).OwnPayMethods);
+
+            // A bill with no method of its own is paid with the group's, at the group's method's fee.
+            await Db(async db => { db.MailInvoices.RemoveRange(db.MailInvoices.Where(i => i.GroupId == groupId && i.Month == month)); return await db.SaveChangesAsync(); });
+            Assert.True((await admin.PostAsync("/api/billing/payment-method/start", null)).IsSuccessStatusCode);
+            factory.Payments.NextMethod = new SavedMethod("pm_group", PayKinds.Card, "credit", "Visa credit card ending 4242", null);
+            var group = (await (await admin.PostAsJsonAsync("/api/billing/payment-method/finish", new PaySetupFinish("cs_test_1"))).Content.ReadFromJsonAsync<BillingActionResult>())!;
+            Assert.True(group.Ok && group.Billing.PayCovered);
+            Assert.Equal("Visa debit card ending 1111", group.Billing.Payers.Single(p => p.Unit == $"r{rid}").Method!.Label);
+            await Issue();
+            bills = await Bills();
+            a = bills.Single(b => b.For == firstName);
+            c2 = bills.Single(b => b.For == "Own Payer Second");
+            Assert.Equal(("Visa debit card ending 1111", true, 0), (a.PayWith, a.PayOwn, a.PayFeeCents));
+            Assert.Equal(("Visa credit card ending 4242", false, 3), (c2.PayWith, c2.PayOwn, c2.PayFeeCents));
+            // (The month was billed again, so the new bills carry the numbers of the ones before: count from here.)
+            var (hadA, hadC) = (ChargesFor(a.Number).Count, ChargesFor(c2.Number).Count);
+            Assert.True((await Pay(c2, 103)).Ok);
+            Assert.Equal(hadC + 1, ChargesFor(c2.Number).Count);
+            var chargeGroup = ChargesFor(c2.Number)[^1];
+            Assert.Equal(($"cus_test{groupId}", "pm_group", 103), (chargeGroup.CustomerId, chargeGroup.MethodId, chargeGroup.AmountCents));
+
+            // The group's automatic payment never charges a bill that has its own method: that bill follows its own switch.
+            Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/billing/auto-pay", new AutoPayRequest(true))).StatusCode);
+            await Round();
+            Assert.Equal(hadA, ChargesFor(a.Number).Count);
+            Assert.Equal("open", (await Bills()).Single(i => i.Id == a.Id).Status);
+            Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync($"/api/billing/payers/{firstPayer}/auto-pay", new AutoPayRequest(true))).StatusCode);
+            await Round();
+            Assert.Equal(hadA + 1, ChargesFor(a.Number).Count);
+            Assert.Equal("pm_own_first", ChargesFor(a.Number)[^1].MethodId);
+            Assert.Equal("paid", (await Bills()).Single(i => i.Id == a.Id).Status);
+
+            // Back to one bill for everything: the restaurant's method is left over, shown as no longer used, and can be removed.
+            Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/billing/split", new BillSplitRequest("one", null))).StatusCode);
+            var left = Assert.Single((await Mine()).Payers);
+            Assert.Equal(($"r{rid}", false, "Visa debit card ending 1111"), (left.Unit, left.Current, left.Method!.Label));
+            Assert.Empty((await (await admin.DeleteAsync($"/api/billing/payers/{firstPayer}")).Content.ReadFromJsonAsync<GroupBillingDto>())!.Payers);
+
+            // Each step is in the audit log, tagged with the restaurant, and says whose method it was.
+            var audit = await Db(db => Task.FromResult(db.AuditLogs.Where(x => x.GroupId == groupId).ToList()));
+            Assert.Contains(audit, x => x.Action == "PaymentMethodSaved" && x.RestaurantId == rid && (x.Details ?? "").Contains("ending 1111"));
+            Assert.Contains(audit, x => x.Action == "PaymentMethodRemoved" && x.RestaurantId == second);
+            Assert.Contains(audit, x => x.Action == "AutoPayChanged" && x.RestaurantId == second);
+            // The charge says which saved method it used, by its label only: never the payment service's own references.
+            var charged = audit.Where(x => x.Action == "MailBillCharged" && (x.Details ?? "").Contains("ending 1111")).ToList();
+            Assert.NotEmpty(charged);
+            Assert.All(charged, x => Assert.DoesNotContain("pm_own", x.Details));
+            Assert.All(charged, x => Assert.DoesNotContain("\"ownMethodFor\":null", x.Details));
+        }
+        finally
+        {
+            await Db(async db =>
+            {
+                db.MailInvoices.RemoveRange(db.MailInvoices.Where(i => i.GroupId == groupId && i.Month == month));
+                db.Comments.RemoveRange(db.Comments.Where(c => mine.Contains(c.Id)));
+                db.BillPayers.RemoveRange(db.BillPayers.Where(p => p.GroupId == groupId));
+                db.Restaurants.RemoveRange(db.Restaurants.Where(r => r.Id == second));
+                db.GroupCredits.RemoveRange(db.GroupCredits.Where(c => c.Id == creditFix));
+                var b = db.GroupBilling.Single(x => x.GroupId == groupId);
+                b.BillSplit = "one";
+                (b.PayCustomerId, b.PayMethodId, b.PayKind, b.PayFunding, b.PayLabel, b.PayMandateId, b.AutoPay, b.RequirePayMethod) = had;
+                return await db.SaveChangesAsync();
+            });
+            await SaveSettings(site, s => s.HandPrintCents = 3);
         }
     }
 

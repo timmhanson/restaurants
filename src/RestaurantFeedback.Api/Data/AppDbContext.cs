@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CardDesign> CardDesigns => Set<CardDesign>();
     public DbSet<CardImage> CardImages => Set<CardImage>();
     public DbSet<GroupBilling> GroupBilling => Set<GroupBilling>();
+    public DbSet<BillPayer> BillPayers => Set<BillPayer>();
     public DbSet<MailInvoice> MailInvoices => Set<MailInvoice>();
     public DbSet<GroupCredit> GroupCredits => Set<GroupCredit>();
     public DbSet<StripeEvent> StripeEvents => Set<StripeEvent>();
@@ -100,6 +101,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         billing.HasOne<OwnerGroup>().WithOne().HasForeignKey<GroupBilling>(g => g.GroupId).OnDelete(DeleteBehavior.Cascade);
         billing.Property(g => g.BillingName).HasMaxLength(200);
         billing.Property(g => g.BillingEmail).HasMaxLength(200);
+        var payer = b.Entity<BillPayer>();
+        // One way of paying for each of a group's bills.
+        payer.HasIndex(p => new { p.GroupId, p.Unit }).IsUnique();
+        payer.HasOne<OwnerGroup>().WithMany().HasForeignKey(p => p.GroupId).OnDelete(DeleteBehavior.Cascade);
+        payer.Property(p => p.Unit).HasMaxLength(80);
+        payer.Property(p => p.Name).HasMaxLength(200);
         var invoice = b.Entity<MailInvoice>();
         // One bill per group, month and unit; an archived bill (ArchiveId) stands apart, so the month can be billed afresh.
         invoice.HasIndex(i => new { i.GroupId, i.Month, i.Unit, i.ArchiveId }).IsUnique();

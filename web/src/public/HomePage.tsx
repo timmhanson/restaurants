@@ -24,7 +24,7 @@ const FEATURES = [
   { title: 'See the patterns, restaurant by restaurant', say: 'Graphs of guest comments by restaurant, by reason and over time, and of how quickly guests are answered, so you can fix the cause and not only answer the guest.', icon: icon('M4 20V10M10 20V4M16 20v-7M22 20H2') },
   { title: 'The right access for everyone', say: 'Administrators for the group, owners for their restaurants, managers with only what you allow, and a shared team login that can enter a card and nothing else.', icon: icon('M12 3l8 3v6c0 4.500-3.500 7.500-8 9-4.500-1.500-8-4.500-8-9V6l8-3zM9 12l2 2 4-4') },
   { title: 'A record of everything', say: 'Every card entered, changed, sent and redeemed is written down with who did it and when. When someone asks what happened, you can show them.', icon: icon('M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7') },
-  { title: 'One bill, with a limit you set', say: 'A bill each month for the cards that were sent: one for the group or one per restaurant, paid by card or bank account, with a monthly limit so it is never a surprise.', icon: icon('M3 7h18v11H3zM3 11h18M7 15h4') },
+  { title: 'One bill, with a limit you set', say: 'A bill each month for the cards that were sent: one for the group or one per restaurant, each paid from its own card or bank account if you like, with a monthly limit so it is never a surprise.', icon: icon('M3 7h18v11H3zM3 11h18M7 15h4') },
 ]
 
 const LOOKS = [
@@ -41,7 +41,7 @@ const faq = (freeCards: number, freePresses: number): [string, string][] => [
   ['Can I try it before I pay anything?', `Yes. Creating an account costs nothing${freeCards > 0 ? `, your first ${freeCards === 1 ? 'mailed card is' : `${freeCards} mailed cards are`} free` : ''}${freePresses > 0 ? `, and so are your first ${freePresses} presses of the assistant` : ''}. There is also a test mode that takes you through every step and shows both sides of the card without anything being printed or posted.`],
   ['Who at my restaurants can use it?', 'You decide. Owners see their own restaurants, managers get only the permissions you give them, and the shared team login can enter a card and nothing else. Anything that spends money needs its own permission.'],
   ['Is the assistant required?', 'No. It is off until you switch it on, each press of Process is priced on the button, and there is a monthly limit. You can always fill the card in yourself.'],
-  ['How am I billed?', 'Once a month, for the cards sent that month. Choose one bill for everything or one for each restaurant, pay by card or from a bank account, and set the most you are willing to be billed in a month.'],
+  ['How am I billed?', 'Once a month, for the cards sent that month. Choose one bill for everything or one for each restaurant, pay by card or from a bank account (each restaurant can pay its bill from its own), and set the most you are willing to be billed in a month.'],
   ['What happens to my guests’ information?', 'It is used to send their card and to help you follow up, and for nothing else. It is never sold or used for advertising. The Privacy page says exactly what is kept and why.'],
 ]
 

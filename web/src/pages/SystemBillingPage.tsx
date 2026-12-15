@@ -222,6 +222,7 @@ export default function SystemBillingPage() {
                   <td>
                     {g.payLabel ?? <span className="muted">no payment method</span>}
                     {g.autoPay && <> <Badge kind="ok">automatic</Badge></>}
+                    {g.ownPayMethods > 0 && <div className="muted small">{g.ownPayMethods === 1 ? '1 bill has' : `${g.ownPayMethods} bills have`} a method of {g.ownPayMethods === 1 ? 'its' : 'their'} own</div>}
                   </td>
                   <td><button type="button" className="btn btn-sm" aria-label={`Change fee, limit and payment rule for ${g.group}`} onClick={() => setEditGroup(g)}>Change</button></td>
                 </tr>
