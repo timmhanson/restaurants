@@ -842,13 +842,23 @@ until its signature has been checked against the signing secret saved on Connect
   (`Restaurant.BillSet`; the ones in no set share "Other restaurants"). It applies from the next bills made. A
   group's bills for a month are created together, unique per group, month and unit (`MailInvoice.Unit`), so a
   month is never billed twice or in part; credit is used on them in bill-number order.
-- **Each of those bills can be paid from an account of its own** (Billing, "Who pays each bill", `BillPayer`,
-  `api/billing/payers/*`): a restaurant's bill, or a named set's, gets its own bank account or card, saved on
-  Stripe's page under a Stripe customer of its own, with its own automatic payment. A bill with none (and the
-  "Other restaurants" bill) is paid with the group's method. `BillPayers.ForAsync` says what a bill is charged to
-  and `CoveredAsync` whether every bill a group would get has a method, which is what "a payment method is needed
-  before mailing" asks. Only the group's administrators save or remove them; changing the site's Stripe account
-  forgets them along with the groups' own.
+- **Any restaurant can pay its own way** (Billing, "Who pays each bill", `BillPayer`, `api/billing/payers/*`): a
+  restaurant, or a named set of restaurants, gets its own bank account or card, saved on Stripe's page under a
+  Stripe customer of its own, with its own automatic payment. A restaurant with a method of its own is billed by
+  itself whatever the group's split (`BillPayers.UnitFor`, which `IssueAsync` uses); beside such bills, the rest
+  go on "Other restaurants". A bill with no method of its own is paid with the group's. `BillPayers.ForAsync` says
+  what a bill is charged to. The group's administrators save or remove any of them; an owner who holds
+  `PayOwnBills` (owners do unless it is switched off on Permissions) does so for a restaurant of their own, sees
+  that restaurant's bills and pays them with its own method, never the group's. Changing the site's Stripe account
+  forgets these methods along with the groups' own.
+- **"A payment method is needed" is asked restaurant by restaurant** (`BillPayers.CoveredRestaurantsAsync`,
+  `GroupTerms.OnCreditAt`): a restaurant is covered by its own method, its set's or the group's. Cards of a
+  restaurant with none are mailed, and the assistant is used there, only on the group's free uses and credit
+  (`CardMailingController.Mail`, `AiAssistantController.MustPayFirst`); a restaurant that has one is never held
+  back by another that has not.
+- **Getting Started has a "How you pay" step** wherever paying on the site is set up (`Onboarding.Payment`): the
+  group's method and one for any restaurant, added on Stripe's page, which sends the person back to the step
+  (`?from=welcome`).
 
 ## Interaction log and System Administrator reports
 

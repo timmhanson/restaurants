@@ -51,7 +51,7 @@ export function AiCardPanel({ restaurantId, mood, onFilled, onMood }: {
   const [busy, setBusy] = useState(false)
   const [busyLevel, setBusyLevel] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const { isGroupWide } = useAuth()
+  const { isGroupWide, has } = useAuth()
 
   useEffect(() => {
     setConfig(null)
@@ -121,8 +121,8 @@ export function AiCardPanel({ restaurantId, mood, onFilled, onMood }: {
       <div className="row-actions" style={{ marginTop: '0.5rem' }}>
         {config.needsPayMethod ? (
           <span role="status">
-            Your free presses are used up. To keep using the assistant,{' '}
-            {isGroupWide ? <>save a payment method on <Link to="/billing">Billing</Link>.</> : 'your Investment Group Administrator saves a payment method on Billing.'} You can always fill in the card yourself.
+            Your free presses are used up. To keep using the assistant at this restaurant,{' '}
+            {isGroupWide || has('PayOwnBills') ? <>save a payment method for it on <Link to="/billing">Billing</Link>.</> : 'its owner or your Investment Group Administrator saves a payment method on Billing.'} You can always fill in the card yourself.
           </span>
         ) : several ? (
           <div className="ai-levels" role="group" aria-label={`${done > 0 ? 'Process again' : 'Process'} with the assistant, at one of these levels`}>

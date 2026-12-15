@@ -23,13 +23,13 @@ namespace RestaurantFeedback.Api.Controllers;
 public static class Onboarding
 {
     public const string New = "new", Open = "open", Done = "done", None = "none";
-    public const string Group = "group", Restaurants = "restaurants", Offers = "offers", Sending = "sending", People = "people", Assistant = "assistant";
+    public const string Group = "group", Restaurants = "restaurants", Offers = "offers", Sending = "sending", Payment = "payment", People = "people", Assistant = "assistant";
 
     /// <summary>The steps in order. Only the restaurants step is needed before the site can be used.</summary>
     public static readonly (string Id, string Title, bool Required)[] Steps =
     [
         (Group, "Your investment group", false), (Restaurants, "Your restaurants", true), (Offers, "What you offer guests", false),
-        (Sending, "How cards are sent", false), (People, "Your people", false), (Assistant, "AI assistant", false),
+        (Sending, "How cards are sent", false), (Payment, "How you pay", false), (People, "Your people", false), (Assistant, "AI assistant", false),
     ];
 
     public record Confirmed(DateTime At, string By);
@@ -47,7 +47,7 @@ public static class Onboarding
 [ApiController]
 [Route("api/onboarding")]
 [Authorize]
-public class OnboardingController(AppDbContext db, CurrentUserProvider users, IGroupSettingsStore settingsStore, MailLedger ledger, AiOptions aiOptions, IAiDrafter drafter, AuditService audit) : ControllerBase
+public class OnboardingController(AppDbContext db, CurrentUserProvider users, IGroupSettingsStore settingsStore, MailLedger ledger, AiOptions aiOptions, IAiDrafter drafter, AuditService audit, PaymentAccountStore payAccount) : ControllerBase
 {
     /// <summary>The group's administrators run its set-up (a System Administrator can too, while viewing the group as one).</summary>
     private static bool CanRun(CurrentUser me) => me.IsGroupWide && me.GroupId is not null;
@@ -67,7 +67,9 @@ public class OnboardingController(AppDbContext db, CurrentUserProvider users, IG
         // The assistant is part of set-up only where the group has been offered it.
         var offered = drafter.Configured && (ai.On || ai.DecidedBy == MailChoices.Group);
         var confirmed = Onboarding.Read(row);
-        var steps = Onboarding.Steps.Where(s => s.Id != Onboarding.Assistant || offered)
+        // Saving a payment method is part of set-up only where paying on the site is set up.
+        var paying = payAccount.Current is not null;
+        var steps = Onboarding.Steps.Where(s => (s.Id != Onboarding.Assistant || offered) && (s.Id != Onboarding.Payment || paying))
             .Select(s => new OnboardingStepDto(s.Id, s.Title, confirmed.ContainsKey(s.Id), confirmed.GetValueOrDefault(s.Id)?.At, confirmed.GetValueOrDefault(s.Id)?.By, s.Required)).ToList();
         return new OnboardingDto(Onboarding.Status(row), true, group.Name, string.IsNullOrWhiteSpace(settings.GroupDisplayName) ? group.Name : settings.GroupDisplayName,
             string.IsNullOrWhiteSpace(row?.WelcomeNote) ? null : row.WelcomeNote, row?.WelcomeNoteBy, steps, restaurants.Count > 0,
@@ -75,7 +77,11 @@ public class OnboardingController(AppDbContext db, CurrentUserProvider users, IG
             new OnboardingSending(GroupPolicy.Switch(billing), GroupPolicy.Decides(billing, GroupChoice.Mail), GroupPolicy.Mode(billing), terms.CostCents + terms.FeeCents, terms.PrintFeeCents,
                 terms.HasPayMethod, terms.PayRequired, GroupPolicy.SignatureForAll(billing)),
             offered ? new OnboardingAssistant(ai.On, ai.DecidedBy == MailChoices.Group, AiLevels.Names(ai.Levels), (ai.Levels.Count > 1 ? "from " : "") + AiLevels.Price(ai.Levels[0].PriceMills)) : null,
-            settings.CouponOffers, settings.ReasonCategories, row?.CompletedAt is { } done ? DateTime.SpecifyKind(done, DateTimeKind.Utc) : null);
+            settings.CouponOffers, settings.ReasonCategories, row?.CompletedAt is { } done ? DateTime.SpecifyKind(done, DateTimeKind.Utc) : null)
+        {
+            Payment = paying ? new OnboardingPayment(terms.PayRequired, billing?.PayMethodId is null ? null : billing.PayLabel ?? "Saved payment method", terms.HasPayMethod,
+                restaurants.Count(r => !terms.Covered.Contains(r.Id))) : null
+        };
     }
 
     /// <summary>Where the group's set-up stands. For anyone but the group's administrators it says only that there is nothing for them to do.</summary>

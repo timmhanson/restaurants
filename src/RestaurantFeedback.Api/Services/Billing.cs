@@ -116,6 +116,14 @@ public record GroupTerms(int CostCents, int FeeCents, int LimitCents, bool HasPa
     /// credit covers.
     /// </summary>
     public bool OnCredit => PayRequired && !HasPayMethod;
+    /// <summary>The restaurants whose charges have something to be charged to: their own method, their set's, or the group's.</summary>
+    public IReadOnlySet<int> Covered { get; init; } = new HashSet<int>();
+    /// <summary>
+    /// A payment method is required and this restaurant's charges have nothing to be charged to, so cards are mailed
+    /// for it (and the assistant is used at it) only on the group's free uses and credit. It is asked restaurant by
+    /// restaurant: one that has its own method is not held back by another that has none.
+    /// </summary>
+    public bool OnCreditAt(int restaurantId) => PayRequired && !Covered.Contains(restaurantId);
     /// <summary>The group cannot mail until it saves a payment method: one is required, it has none, and its credit does not cover even one card.</summary>
     public bool NeedsPayMethod => OnCredit && CreditCents < PriceCents;
     /// <summary>How many cards the credit covers, when the group mails on its credit.</summary>
@@ -205,6 +213,7 @@ public class MailLedger(AppDbContext db, SiteMailing site, Archives archives, Bi
             AllTest = !rules.Any(x => x.MailOn && x.MailLive),
             CreditCents = await SpendableCreditAsync(groupId, ct) + freeCards * (s.CostCents + (b?.FeeCents ?? s.FeeCents)),
             FreeCards = freeCards,
+            Covered = await payers.CoveredRestaurantsAsync(groupId, ct),
             PrintFeeCents = s.ChargeHandPrintFee ? s.HandPrintCents : 0
         };
     }
@@ -271,7 +280,8 @@ public class BillingService(AppDbContext db, SiteMailing site, MailLedger ledger
 
     /// <summary>
     /// Creates the bills for every group that had cards mailed in a finished month and has no bill for it yet: one
-    /// for everything, one for each restaurant, or one for each set of restaurants, as the group has chosen. A
+    /// for everything, one for each restaurant, or one for each set of restaurants, as the group has chosen; and a
+    /// restaurant with a payment method of its own always gets a bill of its own (BillPayers.UnitFor). A
     /// group's bills for a month are made together or not at all, so a month is never billed twice or in part.
     /// </summary>
     public async Task<List<MailInvoice>> IssueAsync(string month, string by, CancellationToken ct = default)
@@ -288,15 +298,16 @@ public class BillingService(AppDbContext db, SiteMailing site, MailLedger ledger
         var settings = site.Billing;
         var splits = await db.GroupBilling.AsNoTracking().ToDictionaryAsync(b => b.GroupId, BillSplits.Of, ct);
         var sets = await db.Restaurants.AsNoTracking().Where(r => r.BillSet != null).ToDictionaryAsync(r => r.Id, r => r.BillSet!.Trim(), ct);
+        var ownMethods = (await db.BillPayers.AsNoTracking().Where(p => p.PayMethodId != null).Select(p => new { p.GroupId, p.Unit }).ToListAsync(ct))
+            .GroupBy(p => p.GroupId).ToDictionary(p => p.Key, p => p.Select(x => x.Unit).ToHashSet());
         var created = new List<MailInvoice>();
         foreach (var g in rows.GroupBy(r => r.GroupId).Where(g => !have.Contains(g.Key)))
         {
-            // What each bill covers: everything, one restaurant, or a set of restaurants the group has put together.
+            // What each bill covers: everything, one restaurant, or a set of restaurants the group has put together;
+            // and a restaurant with a payment method of its own is always billed by itself.
             var split = splits.GetValueOrDefault(g.Key, BillSplits.One);
-            (string Unit, string? Name) UnitOf(int restaurantId, string restaurant) =>
-                split == BillSplits.Restaurant ? ($"r{restaurantId}", restaurant)
-                : split == BillSplits.Sets ? sets.GetValueOrDefault(restaurantId) is { Length: > 0 } set ? ($"s:{set.ToLowerInvariant()}", set) : ("s:", BillSplits.OtherRestaurants)
-                : ("", null);
+            var own = ownMethods.GetValueOrDefault(g.Key) ?? [];
+            (string Unit, string? Name) UnitOf(int restaurantId, string restaurant) => BillPayers.UnitFor(split, restaurantId, restaurant, sets.GetValueOrDefault(restaurantId), own);
             var units = g.GroupBy(r => UnitOf(r.RestaurantId, r.Restaurant).Unit).Where(u => u.Sum(r => r.Cost + r.Fee) > 0).OrderBy(u => u.Key).ToList();
             // Sets with nothing in any set come to one bill for everything, so it is not called "Other restaurants".
             var whole = units.Count == 1 && units[0].Key is "" or "s:";
@@ -313,7 +324,8 @@ public class BillingService(AppDbContext db, SiteMailing site, MailLedger ledger
                 while (!taken.Add(number)) number += "A";
                 mine.Add(new MailInvoice
                 {
-                    GroupId = g.Key, Month = month, Unit = whole ? "" : u.Key, UnitName = whole ? null : UnitOf(first.RestaurantId, first.Restaurant).Name,
+                    // Beside bills of restaurants that pay their own, the bill for everything else is "Other restaurants".
+                    GroupId = g.Key, Month = month, Unit = whole ? "" : u.Key, UnitName = whole ? null : UnitOf(first.RestaurantId, first.Restaurant).Name ?? BillSplits.OtherRestaurants,
                     Number = number, Cards = u.Count(r => !r.Ai), CostCents = cost, FeeCents = fee,
                     TotalCents = cost + fee, LinesJson = JsonSerializer.Serialize(lines, Json), IssuedAt = DateTime.UtcNow,
                     DueOn = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(settings.DueDays)

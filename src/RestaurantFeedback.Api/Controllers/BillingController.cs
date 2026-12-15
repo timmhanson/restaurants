@@ -12,8 +12,9 @@ namespace RestaurantFeedback.Api.Controllers;
 /// <summary>
 /// What an investment group sees of its billing for mailed cards: this month's use against its limit, each month by
 /// restaurant, its bills, and the payment methods it pays them with: one for the group, and one of its own for any
-/// restaurant's (or set's) bill when the month is split into several. Owners see the use of their own restaurants;
-/// only the group's administrators see the bills, save a payment method or pay.
+/// restaurant (or set of restaurants billed together). Owners see the use of their own restaurants and, where they
+/// hold PayOwnBills, save a payment method for a restaurant of their own and see and pay its bills; everything else
+/// (the group's method, the other bills, credit, where bills go) is the group's administrators'.
 /// </summary>
 [ApiController]
 [Route("api/billing")]
@@ -22,6 +23,17 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
     IPaymentProvider payments, PaymentAccountStore payAccount, PostGridOptions mailOptions, BillPayers payers) : ControllerBase
 {
     private const string AdminsOnly = "Only the investment group's administrators can change billing or pay.";
+    private const string NotYours = "Only the investment group's administrators, or the restaurant's owner where owners are allowed to, can change how this bill is paid.";
+
+    /// <summary>
+    /// May this person save, replace or remove the payment method of this bill, and switch its automatic payment?
+    /// The group's administrators for any; an owner who holds PayOwnBills for a restaurant of their own.
+    /// </summary>
+    private static bool MayManage(CurrentUser me, string? unit) =>
+        me.IsGroupWide || (me.Has(ManagerPermission.PayOwnBills) && RestaurantOf(unit ?? "") is int id && me.RestaurantIds.Contains(id));
+
+    /// <summary>Where the payment service sends the person back to: Billing, or the payment step of Getting Started.</summary>
+    private static string ReturnPage(string? from) => from == "welcome" ? "/welcome?step=payment&" : "/billing?";
 
     [HttpGet]
     public async Task<ActionResult<GroupBillingDto>> Get(CancellationToken ct)
@@ -56,7 +68,7 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
     /// entered. Nothing typed there ever reaches this site.
     /// </summary>
     [HttpPost("payment-method/start")]
-    public async Task<ActionResult<PaySetupStart>> StartPaymentMethod(CancellationToken ct)
+    public async Task<ActionResult<PaySetupStart>> StartPaymentMethod([FromQuery] string? from, CancellationToken ct)
     {
         var me = await users.GetAsync();
         if (me.GroupId is not int groupId) return BadRequest(new { message = "Select an investment group first." });
@@ -72,7 +84,7 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
                 await db.SaveChangesAsync(ct);
             }
             var origin = SiteOrigin();
-            var link = await payments.StartSetupAsync(account.SecretKey, b.PayCustomerId, $"{origin}/billing?saved=1", $"{origin}/billing?saved=0", ct);
+            var link = await payments.StartSetupAsync(account.SecretKey, b.PayCustomerId, $"{origin}{ReturnPage(from)}saved=1", $"{origin}{ReturnPage(from)}saved=0", ct);
             await audit.LogAsync(me, "PaymentMethodSetupStarted", "Group", groupId);
             return new PaySetupStart(link.Url);
         }
@@ -153,20 +165,21 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
     // ---- A payment method of its own for one restaurant's bill, or one set's ---------------------------------------
 
     /// <summary>
-    /// Starts saving a payment method for one of the bills the group's month is split into. As for the group's own,
-    /// the account or card is entered on the payment service's page. Each bill has its own record there, so what
-    /// is saved for one can never be claimed for another.
+    /// Starts saving a payment method for one restaurant, or for a set of restaurants the group bills together. As
+    /// for the group's own, the account or card is entered on the payment service's page. Each has its own record
+    /// there, so what is saved for one can never be claimed for another. A restaurant with a method of its own is
+    /// billed by itself from the next bills made.
     /// </summary>
     [HttpPost("payers/start")]
-    public async Task<ActionResult<PaySetupStart>> StartPayer(BillPayerStart req, CancellationToken ct)
+    public async Task<ActionResult<PaySetupStart>> StartPayer(BillPayerStart req, [FromQuery] string? from, CancellationToken ct)
     {
         var me = await users.GetAsync();
         if (me.GroupId is not int groupId) return BadRequest(new { message = "Select an investment group first." });
-        if (!me.IsGroupWide) return StatusCode(403, new { message = AdminsOnly });
+        if (!MayManage(me, req.Unit)) return StatusCode(403, new { message = NotYours });
         if (payAccount.Current is not { } account) return BadRequest(new { message = "Paying on the site is not set up yet. Ask the site's administrator." });
         var unit = (await payers.UnitsAsync(groupId, ct)).FirstOrDefault(u => u.Unit == req.Unit);
         if (unit is null)
-            return BadRequest(new { message = "That is not one of the bills your month is split into. Choose a bill for each restaurant, or bills for sets of restaurants, first." });
+            return BadRequest(new { message = "That is not one of your restaurants, or one of the sets of restaurants you are billed for together." });
         try
         {
             var b = await Row(groupId, ct);
@@ -180,7 +193,7 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
             }
             await db.SaveChangesAsync(ct);
             var origin = SiteOrigin();
-            var link = await payments.StartSetupAsync(account.SecretKey, row.PayCustomerId, $"{origin}/billing?saved=1&payer={row.Id}", $"{origin}/billing?saved=0", ct);
+            var link = await payments.StartSetupAsync(account.SecretKey, row.PayCustomerId, $"{origin}{ReturnPage(from)}saved=1&payer={row.Id}", $"{origin}{ReturnPage(from)}saved=0", ct);
             await audit.LogAsync(me, "PaymentMethodSetupStarted", "Group", groupId, new { For = unit.Name }, unit.RestaurantId);
             return new PaySetupStart(link.Url);
         }
@@ -196,9 +209,9 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
     {
         var me = await users.GetAsync();
         if (me.GroupId is not int groupId) return BadRequest(new { message = "Select an investment group first." });
-        if (!me.IsGroupWide) return StatusCode(403, new { message = AdminsOnly });
         if (payAccount.Current is not { } account) return BadRequest(new { message = "Paying on the site is not set up yet." });
         var row = await db.BillPayers.FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId, ct);
+        if (row is not null && !MayManage(me, row.Unit)) return StatusCode(403, new { message = NotYours });
         if (row?.PayCustomerId is null || string.IsNullOrWhiteSpace(req.SessionId)) return BadRequest(new { message = "Start again from Add a bank account or card." });
         try
         {
@@ -221,15 +234,15 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
         }
     }
 
-    /// <summary>Takes one bill's own method away: its bills are paid with the group's method from then on.</summary>
+    /// <summary>Takes one bill's own method away: from then on its charges are paid with the group's method (a restaurant's go back onto the group's bills).</summary>
     [HttpDelete("payers/{id:int}")]
     public async Task<ActionResult<GroupBillingDto>> RemovePayer(int id, CancellationToken ct)
     {
         var me = await users.GetAsync();
         if (me.GroupId is not int groupId) return BadRequest(new { message = "Select an investment group first." });
-        if (!me.IsGroupWide) return StatusCode(403, new { message = AdminsOnly });
         var row = await db.BillPayers.FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId, ct);
         if (row is null) return NotFound();
+        if (!MayManage(me, row.Unit)) return StatusCode(403, new { message = NotYours });
         if (row.PayMethodId is not null)
         {
             if (await db.MailInvoices.AnyAsync(i => i.GroupId == groupId && i.Unit == row.Unit && i.Status == InvoiceStatuses.Processing, ct))
@@ -250,9 +263,9 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
     {
         var me = await users.GetAsync();
         if (me.GroupId is not int groupId) return BadRequest(new { message = "Select an investment group first." });
-        if (!me.IsGroupWide) return StatusCode(403, new { message = AdminsOnly });
         var row = await db.BillPayers.FirstOrDefaultAsync(p => p.Id == id && p.GroupId == groupId, ct);
         if (row is null) return NotFound();
+        if (!MayManage(me, row.Unit)) return StatusCode(403, new { message = NotYours });
         if (req.On && row.PayMethodId is null) return BadRequest(new { message = "Add a payment method for it first." });
         row.AutoPay = req.On;
         await db.SaveChangesAsync(ct);
@@ -272,11 +285,14 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
     {
         var me = await users.GetAsync();
         if (me.GroupId is not int groupId) return BadRequest(new { message = "Select an investment group first." });
-        if (!me.IsGroupWide) return StatusCode(403, new { message = AdminsOnly });
         var invoice = await db.MailInvoices.FirstOrDefaultAsync(i => i.Id == id && i.GroupId == groupId, ct);
-        if (invoice is null) return NotFound();
+        if (invoice is null || (!me.IsGroupWide && !MayManage(me, invoice.Unit))) return me.IsGroupWide ? NotFound() : StatusCode(403, new { message = AdminsOnly });
+        var payer = await payers.ForAsync(invoice, ct);
+        // An owner pays their own restaurant's bill with that restaurant's own method, never with the group's.
+        if (!me.IsGroupWide && payer is not { Own: true })
+            return StatusCode(403, new { message = "This bill is paid by your investment group. To pay it yourself, add a payment method for the restaurant first." });
         var due = BillingService.Due(invoice);
-        var amount = due + payers.Fee(due, await payers.ForAsync(invoice, ct));
+        var amount = due + payers.Fee(due, payer);
         if (req.ConfirmCents != amount)
             return BadRequest(new { message = $"The amount to pay is now {BillingService.Dollars(amount)}. Nothing was charged; review it and confirm again." });
         var (ok, message) = await billing.ChargeAsync(invoice, me.DisplayName, me.Id, me.Role, ct);
@@ -370,7 +386,10 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
         var terms = await ledger.TermsAsync(groupId, ct);
         var b = await db.GroupBilling.AsNoTracking().FirstOrDefaultAsync(x => x.GroupId == groupId, ct);
         var manage = me.IsGroupWide;
+        // An owner who may pay for their own restaurants sees those restaurants' methods and bills, and nothing else of the group's.
+        var own = !manage && me.Has(ManagerPermission.PayOwnBills);
         var mine = me.RestaurantIds.ToList();
+        var myUnits = mine.Select(BillPayers.RestaurantUnit).ToList();
         var since = MailLedger.MonthStart(DateTime.UtcNow).AddMonths(-11);
         // Cards mailed for the group, and cards its restaurants printed themselves where that is charged for.
         var charges = (await ledger.ChargesAsync(groupId, ct)).Where(c => mine.Contains(c.RestaurantId) && c.At >= since).ToList();
@@ -383,29 +402,38 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
         var current = months.FirstOrDefault(m => m.Month == thisMonth);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var payer = await payers.ForGroupAsync(groupId, ct);
-        var invoices = manage
-            ? (await db.MailInvoices.AsNoTracking().Where(i => i.GroupId == groupId && i.Status != InvoiceStatuses.Void).OrderByDescending(i => i.Month).ThenBy(i => i.Number).Take(120).ToListAsync(ct))
+        // What Pay would charge, as this person may know it: an owner is never shown the group's own method.
+        Payer? Shown(MailInvoice i) => payer(i) is { } p && (manage || p.Own) ? p : null;
+        var invoices = manage || own
+            ? (await db.MailInvoices.AsNoTracking().Where(i => i.GroupId == groupId && i.Status != InvoiceStatuses.Void && (manage || myUnits.Contains(i.Unit))).OrderByDescending(i => i.Month).ThenBy(i => i.Number).Take(120).ToListAsync(ct))
                 .Select(i => new InvoiceDto(i.Id, i.Number, i.Month, MailLedger.MonthName(i.Month), i.Cards, i.TotalCents, DateTime.SpecifyKind(i.IssuedAt, DateTimeKind.Utc), i.DueOn, i.Status,
                     i.Status == InvoiceStatuses.Open && i.DueOn < today, i.PaidAt is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null, i.PaidHow, i.SurchargeCents,
-                    payers.Fee(BillingService.Due(i), payer(i)), i.PaymentError, BillingService.Lines(i))
+                    payers.Fee(BillingService.Due(i), Shown(i)), i.PaymentError, BillingService.Lines(i))
                 {
                     CreditCents = i.CreditCents, DueCents = BillingService.Due(i), For = i.UnitName, PaidWith = i.PaidWith,
-                    PayWith = payer(i)?.Label, PayKind = payer(i)?.Kind, PayOwn = payer(i)?.Own ?? false, PayFeePercent = payers.FeePercent(payer(i))
+                    PayWith = Shown(i)?.Label, PayKind = Shown(i)?.Kind, PayOwn = Shown(i)?.Own ?? false, PayFeePercent = payers.FeePercent(Shown(i))
                 }).ToList()
             : [];
-        // Each bill the month is split into, with its own method if it has one; and methods saved for bills the
-        // group no longer gets (the split changed, or a set was renamed), so they can still be seen and removed.
-        var units = manage ? await payers.UnitsAsync(groupId, ct) : [];
-        var rows = manage ? await db.BillPayers.AsNoTracking().Where(p => p.GroupId == groupId).ToListAsync(ct) : [];
-        BillPayerDto PayerDto(string unit, string name, bool current)
+        // Everything that can have a payment method of its own (the sets billed together, then each restaurant),
+        // with its method if it has one; and methods saved for what is no longer billed (a set that was renamed, a
+        // restaurant that closed), so they can still be seen and removed. An owner gets their own restaurants only.
+        var allUnits = manage || own ? await payers.UnitsAsync(groupId, ct) : [];
+        var units = allUnits.Where(u => MayManage(me, u.Unit)).ToList();
+        var rows = manage || own ? (await db.BillPayers.AsNoTracking().Where(p => p.GroupId == groupId).ToListAsync(ct)).Where(r => MayManage(me, r.Unit)).ToList() : [];
+        BillPayerDto PayerDto(string unit, string name, BillUnit? now)
         {
             var row = rows.FirstOrDefault(r => r.Unit == unit);
             var has = row?.PayMethodId is not null;
             return new BillPayerDto(unit, name, row?.Id, has ? new PayMethodDto(row!.PayKind ?? PayKinds.Card, row.PayFunding, row.PayLabel ?? "Saved payment method",
-                row.PaySetAt is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null, row.PaySetBy) : null, has && row!.AutoPay, current, has ? payers.FeePercent(row!.PayKind, row.PayFunding) : 0);
+                row.PaySetAt is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null, row.PaySetBy) : null, has && row!.AutoPay, now is not null, has ? payers.FeePercent(row!.PayKind, row.PayFunding) : 0)
+            {
+                RestaurantId = now?.RestaurantId, Alone = now?.Alone ?? false, PaidBy = now?.PaidBy ?? (has ? PaidBys.Own : PaidBys.None)
+            };
         }
-        var payerRows = units.Select(u => PayerDto(u.Unit, u.Name, true))
-            .Concat(rows.Where(r => r.PayMethodId is not null && units.All(u => u.Unit != r.Unit)).OrderBy(r => r.Name).Select(r => PayerDto(r.Unit, r.Name, false))).ToList();
+        var payerRows = units.Select(u => PayerDto(u.Unit, u.Name, u))
+            .Concat(rows.Where(r => r.PayMethodId is not null && units.All(u => u.Unit != r.Unit)).OrderBy(r => r.Name).Select(r => PayerDto(r.Unit, r.Name, null))).ToList();
+        // Where a payment method is needed, the restaurants (of this person's) that have nothing to be charged to.
+        var uncovered = allUnits.Where(u => u.RestaurantId is int id && mine.Contains(id) && u.PaidBy == PaidBys.None).Select(u => u.Name).ToList();
         // The group's credit account, without the System Administrator's notes.
         var creditRows = manage ? await db.GroupCredits.AsNoTracking().Where(c => c.GroupId == groupId).OrderByDescending(c => c.Id).Take(100).ToListAsync(ct) : [];
         // After the group's billing was archived, the lines from before it are shown as one: what was carried over.
@@ -432,7 +460,9 @@ public class BillingController(AppDbContext db, AuditService audit, CurrentUserP
             Bills = manage ? new BillSplitDto(BillSplits.Of(b), (await db.Restaurants.AsNoTracking().Where(r => r.GroupId == groupId && r.IsActive).OrderBy(r => r.Name).ToListAsync(ct))
                 .Select(r => new BillSetRow(r.Id, r.Name, string.IsNullOrWhiteSpace(r.BillSet) ? null : r.BillSet.Trim())).ToList()) : null,
             Payers = payerRows,
-            PayCovered = terms.HasPayMethod,
+            CanManageOwn = own,
+            PayCovered = manage ? terms.HasPayMethod : uncovered.Count == 0,
+            Uncovered = uncovered,
             PrintFeeCents = terms.PrintFeeCents,
             MailMode = GroupPolicy.SiteMode(s) is var siteMode && siteMode != MailChoices.Each ? siteMode : GroupPolicy.Mode(b),
             MailModeSetBySite = GroupPolicy.SiteMode(s) != MailChoices.Each || !GroupPolicy.Decides(b, GroupChoice.Mode),

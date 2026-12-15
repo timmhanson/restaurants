@@ -40,11 +40,14 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
         var myIds = me.RestaurantIds.ToList();
         var byRestaurant = (await db.Restaurants.AsNoTracking().Where(r => r.GroupId == me.GroupId && r.IsActive && myIds.Contains(r.Id)).ToListAsync(ct))
             .Select(r => (r.Id, Rules: GroupPolicy.For(siteMailing.Billing, groupRow, r)))
-            .Select(x => new MailRestaurantInfo(x.Id, x.Rules.MailOn, x.Rules.MailLive, siteMailing.For(x.Rules.MailLive) is not null)).ToList();
+            .Select(x => new MailRestaurantInfo(x.Id, x.Rules.MailOn, x.Rules.MailLive, siteMailing.For(x.Rules.MailLive) is not null) { OnCredit = terms.OnCreditAt(x.Id) }).ToList();
         var anyOn = byRestaurant.Any(x => x.On);
         var ready = byRestaurant.Any(x => x.On && x.Ready);
         var test = ready && !byRestaurant.Any(x => x.On && x.Ready && x.Live);
-        var needsPayMethod = terms.NeedsPayMethod;
+        // Whether a payment method is needed is asked restaurant by restaurant. Nothing can be mailed only when every
+        // restaurant this person mails for has nothing to be charged to and the group's credit does not cover a card.
+        var mailing = byRestaurant.Where(x => x.On && x.Ready).ToList();
+        var needsPayMethod = mailing.Count > 0 ? mailing.All(x => x.OnCredit) && terms.CreditCents < terms.PriceCents : terms.NeedsPayMethod;
         var mailOn = ready && me.GroupId is not null && terms.LimitCents > 0;
         // The first thing in the way, in the order someone would have to deal with them.
         var blockedBy = siteMailing.Any is null || me.GroupId is null ? "site" : !anyOn ? "group" : !ready ? "site" : terms.LimitCents <= 0 ? "limit"
@@ -55,7 +58,7 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
             CanMail = mailOn && !needsPayMethod && me.Has(ManagerPermission.BuyPostage),
             MailNeedsPayMethod = mailOn && needsPayMethod,
             MailBlockedBy = blockedBy,
-            MailOnCredit = mailOn && terms.OnCredit && !needsPayMethod,
+            MailOnCredit = mailOn && mailing.Any(x => x.OnCredit) && !needsPayMethod,
             MailCreditCents = terms.CreditCents,
             MailFreeCards = terms.FreeCards,
             PrintFeeCents = me.GroupId is null ? 0 : terms.PrintFeeCents,
@@ -114,15 +117,20 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
         var groupRow = await db.GroupBilling.AsNoTracking().FirstOrDefaultAsync(x => x.GroupId == groupId, ct);
         if (!pricing.Enabled)
             return BadRequest(new { message = "Having cards mailed is not switched on for this investment group yet. Ask the site's administrator to switch it on. Until then, print the cards here." });
-        if (pricing.NeedsPayMethod)
-            return BadRequest(new
-            {
-                message = pricing.CreditCents > 0
-                    ? $"This investment group's credit ({Dollars(pricing.CreditCents)}) does not cover a card at {Dollars(pricing.PriceCents)}. Add a payment method on Billing to keep mailing. Until then, print the cards here."
-                    : "Add a payment method on Billing before cards can be mailed for this investment group. Until then, print the cards here."
-            });
+        // A payment method is needed restaurant by restaurant: a card of a restaurant with nothing to be charged to
+        // goes only on the group's free cards and credit.
+        bool OnCredit(GuestComment c) => pricing.OnCreditAt(c.RestaurantId);
+        ActionResult NoMethod(string forWhom) => BadRequest(new
+        {
+            message = pricing.CreditCents > 0
+                ? $"This investment group's credit ({Dollars(pricing.CreditCents)}) does not cover a card at {Dollars(pricing.PriceCents)}. Add a payment method on Billing to keep mailing. Until then, print the cards here."
+                : $"Add a payment method on Billing before cards can be mailed for {forWhom}. Until then, print the cards here."
+        });
+        // No restaurant in the group has one, and its credit does not cover a card: nothing can be mailed at all.
+        if (pricing.PayRequired && pricing.Covered.Count == 0 && pricing.CreditCents < pricing.PriceCents) return NoMethod("this investment group");
         var cards = await Cards(me, ids, ct);
         if (cards.Count == 0) return NotFound();
+        if (cards.All(OnCredit) && pricing.CreditCents < pricing.PriceCents) return NoMethod(string.Join(", ", cards.Select(c => c.Restaurant.Name).Distinct().Order()));
         // Each card goes by its own restaurant's settings: whether cards are mailed for it at all, and whether for
         // real (the live key) or as a test (the test key: a proof only, nothing printed, mailed or billed).
         var rules = cards.Select(c => c.Restaurant).DistinctBy(r => r.Id).ToDictionary(r => r.Id, r => GroupPolicy.For(siteMailing.Billing, groupRow, r));
@@ -143,14 +151,19 @@ public class CardMailingController(AppDbContext db, AuditService audit, IGroupSe
             if (limit <= 0) return BadRequest(new { message = "Mailing cards is switched off for this investment group. Ask the site's administrator." });
             var used = (await ledger.ThisMonthAsync(groupId, ct)).Cents;
             var toSend = cards.Count(c => GoesLive(c) && !AlreadyWithMailHouse(c) && !AlreadySent(c) && MissingAddress(c) is null);
-            // With no payment method saved, the group mails on its credit, and only as far as the credit goes.
-            if (pricing.OnCredit && toSend * pricing.PriceCents > pricing.CreditCents)
+            // Cards of a restaurant with no payment method to be charged to go on the group's credit, and only as far as it goes.
+            var onCredit = cards.Where(c => OnCredit(c) && GoesLive(c) && !AlreadyWithMailHouse(c) && !AlreadySent(c) && MissingAddress(c) is null).ToList();
+            if (onCredit.Count * pricing.PriceCents > pricing.CreditCents)
             {
-                await audit.LogAsync(me, "CardMailOverCredit", "Group", groupId, new { Cards = toSend, WouldBillCents = toSend * pricing.PriceCents, pricing.CreditCents });
+                await audit.LogAsync(me, "CardMailOverCredit", "Group", groupId, new { Cards = onCredit.Count, WouldBillCents = onCredit.Count * pricing.PriceCents, pricing.CreditCents });
+                var covers = $"This investment group's credit ({Dollars(pricing.CreditCents)}) covers {pricing.CardsOnCredit} card{(pricing.CardsOnCredit == 1 ? "" : "s")} at {Dollars(pricing.PriceCents)} each, ";
+                var without = onCredit.Select(c => c.Restaurant.Name).Distinct().Order().ToList();
                 return BadRequest(new
                 {
-                    message = $"This investment group's credit ({Dollars(pricing.CreditCents)}) covers {pricing.CardsOnCredit} card{(pricing.CardsOnCredit == 1 ? "" : "s")} at {Dollars(pricing.PriceCents)} each, "
-                              + $"and {toSend} were chosen. Nothing was sent. Mail fewer cards, or add a payment method on Billing."
+                    message = onCredit.Count == toSend
+                        ? covers + $"and {toSend} were chosen. Nothing was sent. Mail fewer cards, or add a payment method on Billing."
+                        : covers + $"and {onCredit.Count} of the cards chosen are for {string.Join(", ", without)}, which {(without.Count == 1 ? "has" : "have")} no payment method. "
+                          + "Nothing was sent. Mail fewer of those cards, or add a payment method on Billing."
                 });
             }
             if (used + toSend * pricing.PriceCents > limit)

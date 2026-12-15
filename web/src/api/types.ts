@@ -5,6 +5,9 @@ export type Permission =
   | 'ViewAnalytics' | 'ExportComments' | 'ViewAudit' | 'ManageTeamLogin' | 'BuyPostage' | 'SetFollowUpDays'
   // These four belong to owners and are never given to a manager.
   | 'ManageStaff' | 'SetPermissions' | 'EditRestaurants' | 'DesignCards'
+  // Owners only too: the assistant's settings, and a payment method for a restaurant of their own.
+  | 'ManageAiAssistant' | 'PayOwnBills'
+  | 'UseAiAssistant'
 
 export interface UserDto {
   id: number
@@ -234,7 +237,8 @@ export interface PrintConfig {
   /** What the group is billed for each card it prints itself for a stamp by hand, in cents (0 when nothing is). Charged once per card, at its first print. */
   printFeeCents: number
   /** For each restaurant this person works at: whether cards can be mailed for it, whether for real, and whether that is set up on the site. */
-  mailRestaurants: { restaurantId: number; on: boolean; live: boolean; ready: boolean }[]
+  /** onCredit: a payment method is required and this restaurant has nothing to be charged to, so its cards go only on the group's free cards and credit. */
+  mailRestaurants: { restaurantId: number; on: boolean; live: boolean; ready: boolean; onCredit: boolean }[]
   /** The site is in test mode for mailing: nothing is printed, mailed or charged. */
   mailTest: boolean
   /** What the group is billed for each mailed card, in cents. */
@@ -378,15 +382,23 @@ export interface GroupCreditLine { at: string; kind: string; label: string; amou
 /** One line of the credit log as the System Administrator sees it, with the details entered. */
 export interface GroupCredit { id: number; groupId: number; group: string; at: string; kind: string; label: string; amountCents: number; details: string; by: string; invoiceNumber?: string | null }
 /**
- * One of the bills a group's month is split into (a restaurant's, or a set's) and the payment method saved for it
- * alone; with none it is paid with the group's. current is false for a method left from a bill the group no longer gets.
+ * A restaurant (or a set of restaurants billed together) and the payment method saved for it alone. A restaurant with
+ * one is billed by itself (alone); without, paidBy says what its charges are charged to: its set's method, the
+ * group's, or nothing. current is false for a method left from a set or restaurant that is no longer billed.
  */
-export interface BillPayer { unit: string; name: string; id?: number | null; method?: PayMethod | null; autoPay: boolean; current: boolean; feePercent: number }
+export interface BillPayer {
+  unit: string; name: string; id?: number | null; method?: PayMethod | null; autoPay: boolean; current: boolean; feePercent: number
+  restaurantId?: number | null; alone: boolean; paidBy: 'own' | 'set' | 'group' | 'none'
+}
 export interface GroupBilling {
-  /** The bills that can have a payment method of their own. Administrators only. */
+  /** What can have a payment method of its own: every restaurant, and the sets billed together. An owner gets their own restaurants. */
   payers: BillPayer[]
-  /** Every bill the group would get has a saved method to be charged to: the group's, or one of its own for every restaurant. */
+  /** Every restaurant (of this person's) has a saved method to be charged to: its own, its set's, or the group's. */
   payCovered: boolean
+  /** The restaurants (of this person's) with nothing to be charged to. Where a method is required, they mail and use the assistant only on free uses and credit. */
+  uncovered: string[]
+  /** An owner who may save a payment method for restaurants of their own, and see and pay those restaurants' bills. */
+  canManageOwn: boolean
   /** How the group has its month billed (one, restaurant or sets), and the set each restaurant is billed with. Administrators only. */
   bills?: { split: 'one' | 'restaurant' | 'sets'; sets: { restaurantId: number; restaurant: string; set?: string | null }[] } | null
   /** The group's unused credit, which comes off its next bills by itself, and the lines that make it up. */
@@ -530,6 +542,8 @@ export interface Onboarding {
   people: { name: string; role: string; notSignedInYet: boolean }[]
   sending?: { mail: 'on' | 'off' | 'each'; groupDecidesMail: boolean; mode: string; priceCents: number; printFeeCents: number; hasPayMethod: boolean; payRequired: boolean; signatureForAll?: string | null } | null
   assistant?: { on: boolean; groupDecides: boolean; level: string; price: string } | null
+  /** How the group pays (left out where paying on the site is not set up): the group's own method, and how many restaurants have nothing to be charged to. */
+  payment?: { required: boolean; method?: string | null; covered: boolean; restaurantsWithout: number } | null
   offers: string[]; reasons: string[]; completedAt?: string | null
   /** This person has not had their own welcome yet: the tour of what they can do here. */
   tour: boolean

@@ -76,8 +76,16 @@ See README.md for the architecture, roles and deployment.
 - **A bill is charged to its own payment method when its restaurant or set has one, else to the group's**
   (`BillPayer`, Billing's "Who pays each bill"). Ask `BillPayers` (`ForAsync`, `ForGroupAsync`, `CoveredAsync`) what a
   bill is charged to, its fee, and whether a group can pay; never read `GroupBilling.PayMethodId` to decide. A
-  bill's own method follows its own automatic-payment switch, never the group's. Only the group's administrators
-  save, replace or remove one, each with an audit row tagged with the restaurant.
+  bill's own method follows its own automatic-payment switch, never the group's. Every restaurant is offered one,
+  and a restaurant that has one is billed by itself however the group splits its month (`BillPayers.UnitFor`: use
+  it wherever charges are divided into bills). The group's administrators save, replace or remove any; an owner who
+  holds `PayOwnBills` does for a restaurant of their own (`BillingController.MayManage`), sees only that
+  restaurant's bills and methods, and pays them with its own method, never the group's. Each has an audit row
+  tagged with the restaurant.
+- **Whether a payment method is needed is asked restaurant by restaurant, never for the group as a whole**
+  (`GroupTerms.OnCreditAt`, `BillPayers.CoveredAsync(group, restaurant)`): a restaurant is covered by its own
+  method, its set's or the group's. One with none still mails cards and uses the assistant while the group has free
+  uses or credit to pay for it; one that is covered is never held back by another that is not.
 - **What an outside service tells the site is kept, and kept private.** Stripe's notifications are stored whole
   (`StripeEvent`) after their signature is checked, shown only in the System Administrator's Billing area, and never
   copied into the application log, the audit log's details or anything a group can read.

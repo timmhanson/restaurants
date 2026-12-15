@@ -85,6 +85,10 @@ export default function BillingPage() {
   const amount = (i: Invoice) => i.dueCents + i.payFeeCents
   const feeWord = (kind?: string | null) => (kind === 'bank' ? 'bank account fee' : 'credit card fee')
   const ownMethods = d.payers.filter((p) => p.method).length
+  // The group's administrators, and an owner who may pay for restaurants of their own.
+  const mayPay = d.canManage || d.canManageOwn
+  const without = d.uncovered.length <= 4 ? d.uncovered.join(', ') : `${d.uncovered.length} restaurants`
+  const they = d.uncovered.length === 1 ? 'it' : 'them'
 
   return (
     <>
@@ -123,19 +127,20 @@ export default function BillingPage() {
         </div>
       )}
       {d.canManage && <BillSplitPanel data={d} onSaved={setData} />}
-      {d.mailAvailable && d.payRequired && !d.payCovered && d.canManage && d.creditCents > 0 && (
+      {d.payRequired && d.uncovered.length > 0 && mayPay && d.creditCents > 0 && (
         <Alert kind="info">
-          You have {money(d.creditCents)} of credit, so cards can be mailed for you now and are paid from it. Save a payment method below to keep mailing once the
-          credit is used.
+          {without} {d.uncovered.length === 1 ? 'has' : 'have'} no payment method. Your investment group has {money(d.creditCents)} of credit, so cards can still be mailed
+          for {they} and the assistant used there, paid from it. Save a payment method below to keep going once the credit is used.
         </Alert>
       )}
-      {d.mailAvailable && d.payRequired && !d.payCovered && d.canManage && d.creditCents <= 0 && (
+      {d.payRequired && d.uncovered.length > 0 && mayPay && d.creditCents <= 0 && (
         <Alert kind="warn">
-          {d.payAvailable
-            ? ownMethods > 0
-              ? 'Some of your bills have no payment method yet. Save one for your investment group below (it pays every bill that has none of its own), or one for each remaining bill, before cards can be mailed for you. Until then, print the cards from Print cards.'
-              : 'Save a payment method below before cards can be mailed for you. Until then, print the cards from Print cards.'
-            : 'A payment method is needed before cards can be mailed for you, and paying on the site is not set up yet. Until it is, print the cards from Print cards.'}
+          {without} {d.uncovered.length === 1 ? 'has' : 'have'} no payment method, so once any free uses are gone cards cannot be mailed for {they} and the assistant cannot be used there.{' '}
+          {!d.payAvailable
+            ? 'Paying on the site is not set up yet. Until it is, print the cards from Print cards.'
+            : d.canManage
+              ? `Save one for your investment group below (it pays for every restaurant that has none of its own), or one for ${d.uncovered.length === 1 ? 'that restaurant' : 'each of them'}. Until then, print the cards from Print cards.`
+              : `Add one for ${they} below, or ask your Investment Group Administrator. Until then, print the cards from Print cards.`}
         </Alert>
       )}
 
@@ -143,19 +148,20 @@ export default function BillingPage() {
         <Stat value={money(d.centsPerCard)} label="for each card printed and mailed (postage included)" />
         <Stat value={`${d.cardsThisMonth}`} label={`card${d.cardsThisMonth === 1 ? '' : 's'} mailed this month${d.canManage ? '' : ' at your restaurants'}`} />
         <Stat value={money(d.usedCents)} label={d.canManage ? `of this month’s ${money(d.limitCents)} limit (${money(left)} left)` : 'so far this month at your restaurants'} warn={d.canManage && d.limitCents > 0 && left < d.centsPerCard} />
-        {d.canManage && <Stat value={money(d.owedCents)} label="in unpaid bills" warn={d.invoices.some((i) => i.overdue)} />}
+        {mayPay && (d.canManage || d.invoices.length > 0) && <Stat value={money(d.owedCents)} label={d.canManage ? 'in unpaid bills' : 'in unpaid bills of your own'} warn={d.invoices.some((i) => i.overdue)} />}
         {d.canManage && d.creditCents > 0 && <Stat value={money(d.creditCents)} label="credit, which comes off your next bills by itself" />}
       </div>
 
-      {d.canManage && (
+      {mayPay && (
         <div className="panel">
-          <h2>Bills</h2>
+          <h2>{d.canManage ? 'Bills' : 'Your restaurants’ own bills'}</h2>
           <p className="muted">
+            {!d.canManage && 'A restaurant with a payment method of its own gets a bill of its own. Everything else is on your investment group’s bills, which its administrators see. '}
             A bill for each month’s mailed cards is created on day {d.billDay} of the next month and is due {d.dueDays} day{d.dueDays === 1 ? '' : 's'} later.
             {d.payInstructions ? ` ${d.payInstructions}` : ''}
           </p>
           {d.invoices.length === 0 ? (
-            <Empty>No bills yet. The first one comes after the first month in which cards are mailed for you.</Empty>
+            <Empty>{d.canManage ? 'No bills yet. The first one comes after the first month in which cards are mailed for you.' : 'No bills of your own yet. The first comes after the first month in which a restaurant of yours has its own payment method.'}</Empty>
           ) : (
             <div className="table-wrap">
               <table>
@@ -181,7 +187,7 @@ export default function BillingPage() {
                             {i.status === 'open' && d.payAvailable && i.payWith && (
                               <>
                                 <button type="button" className="btn btn-sm btn-primary" disabled={busy !== null} onClick={() => setPaying(i)} aria-label={`Pay bill ${i.number}`}>Pay {money(amount(i))}</button>
-                                {d.payers.length > 0 && <div className="muted small">with {i.payWith}</div>}
+                                {(ownMethods > 0 || !d.canManage) && <div className="muted small">with {i.payWith}</div>}
                               </>
                             )}
                           </td>
@@ -207,7 +213,7 @@ export default function BillingPage() {
       {d.canManage && (
         <div className="panel">
           <h2>Payment method</h2>
-          {d.payers.length > 0 && <p className="muted">This is your investment group’s own. It pays every bill that has no payment method of its own.</p>}
+          <p className="muted">This is your investment group’s own. It pays for every restaurant that has no payment method of its own.</p>
           {!d.payAvailable ? (
             <p className="muted" style={{ margin: 0 }}>
               Paying on the site is not set up yet. {d.payInstructions ?? `Pay each bill as ${d.businessName} asks.`}
@@ -254,20 +260,22 @@ export default function BillingPage() {
         </div>
       )}
 
-      {d.canManage && d.payAvailable && d.payers.length > 0 && (
+      {mayPay && d.payAvailable && d.payers.length > 0 && (
         <div className="panel">
           <h2>Who pays each bill</h2>
           <p className="muted">
-            Each of these bills can be paid from a bank account or card of its own, for example the restaurant’s own account. A bill without one is paid with
-            your investment group’s payment method above. Each has its own automatic payment, and the same fees apply. Only your investment group’s
-            administrators add or change them.
+            {d.canManage
+              ? 'Any restaurant can pay its own way, for example from the restaurant’s own account: add a bank account or card for it, and from the next bills it gets a bill of its own, paid with that. A restaurant without one is paid with your investment group’s payment method above. Each has its own automatic payment, and the same fees apply. A restaurant’s owner can add their own restaurant’s too, unless Permissions says otherwise.'
+              : `Your restaurants can pay their own way: add a bank account or card for one, and from the next bills it gets a bill of its own, paid with that. Without one, it is paid by your investment group. A bank account adds ${d.bankFeePercent > 0 ? pct(d.bankFeePercent) : 'nothing'} to each bill, a credit card adds ${d.cardFeePercent > 0 ? pct(d.cardFeePercent) : 'nothing'}, and a debit card adds nothing. The account or card number is typed on our payment provider’s secure page and never reaches this site.`}
+            {d.payTest && !d.canManage && ' Payments are in test mode: no money moves.'}
           </p>
           <div className="payer-list">
             {d.payers.map((p) => (
               <div className="payer-row" key={p.unit}>
                 <div className="payer-what">
                   <strong>{p.name}</strong>
-                  {!p.current && <div className="muted small">No longer billed by itself, so this is not used for new bills.</div>}
+                  {!p.current && <div className="muted small">No longer billed, so this is not used for new bills.</div>}
+                  {p.current && p.restaurantId == null && <div className="muted small">A set of restaurants billed together</div>}
                   <div>
                     {p.method ? (
                       <>
@@ -276,7 +284,10 @@ export default function BillingPage() {
                         <div className="muted small">Added {p.method.setAt ? fmtDateTime(p.method.setAt) : ''}{p.method.setBy ? ` by ${p.method.setBy}` : ''}</div>
                       </>
                     ) : (
-                      <span className="muted">{d.method ? `Paid with your investment group’s: ${d.method.label}` : 'No payment method: pay each bill as it asks'}</span>
+                      p.paidBy === 'group' ? <span className="muted">{d.method ? `Paid with your investment group’s: ${d.method.label}` : 'Paid by your investment group'}</span>
+                        : p.paidBy === 'set' ? <span className="muted">Paid with its set’s payment method</span>
+                          : d.payRequired ? <><Badge kind="warn">no payment method</Badge> <span className="muted">Free uses and credit aside, cards cannot be mailed for it or the assistant used there.</span></>
+                            : <span className="muted">No payment method: pay each bill as it asks</span>
                     )}
                   </div>
                   {p.method && p.current && p.id != null && (
@@ -415,10 +426,10 @@ export default function BillingPage() {
         <Confirm
           title={`Remove the payment method for ${removingOwn.name}?`}
           message={`${removingOwn.method.label} will no longer be used, and automatic payment with it stops. `
-            + (removingOwn.current
-              ? d.method ? `Bills for ${removingOwn.name} will be paid with your investment group’s payment method (${d.method.label}) instead.`
-                : `Bills for ${removingOwn.name} will have no payment method${d.payRequired ? ', so cards cannot be mailed for you until one is saved; you can still print your own' : ''}.`
-              : '')}
+            + (!removingOwn.current ? ''
+              : d.method ? `${removingOwn.name} will be paid with your investment group’s payment method (${d.method.label}) instead${removingOwn.restaurantId != null ? ', on its bills' : ''}.`
+                : d.canManage ? `${removingOwn.name} will have no payment method${d.payRequired ? ', so once free uses and credit are gone cards cannot be mailed for it; you can still print your own' : ''}.`
+                  : `${removingOwn.name} will go back onto your investment group’s bills.`)}
           confirmLabel="Remove"
           danger
           busy={busy === 'remove-own'}
@@ -430,8 +441,8 @@ export default function BillingPage() {
         <Confirm
           title="Remove the payment method?"
           message={`${d.method?.label} will no longer be used, and automatic payment with it stops.`
-            + (ownMethods > 0 ? ' Bills that have a payment method of their own are still paid with theirs; the others will have none.' : '')
-            + (d.payRequired ? ' Cards cannot be mailed for you until every bill has a payment method again; you can still print your own.' : '')}
+            + (ownMethods > 0 ? ' Restaurants that have a payment method of their own are still paid with theirs; the others will have none.' : '')
+            + (d.payRequired ? ' Free uses and credit aside, cards cannot be mailed for a restaurant with no payment method; you can still print your own.' : '')}
           confirmLabel="Remove"
           danger
           busy={busy === 'remove'}

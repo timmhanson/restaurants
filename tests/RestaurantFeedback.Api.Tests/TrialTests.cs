@@ -152,6 +152,11 @@ public class TrialTests(ApiFactory factory)
             var refused = await admin.PostAsJsonAsync("/api/ai/process", new AiProcessRequest("trial-press-2", rid, Typed));
             Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
             Assert.Contains("payment method", await refused.Content.ReadAsStringAsync());
+            // Credit does as well as free uses: while the group has some, a restaurant with no payment method keeps the assistant.
+            Assert.True((await site.PostAsJsonAsync($"/api/system/billing/groups/{groupId}/credits", new AddCreditRequest(100, CreditKinds.Bonus, "For the trial test", 100, "trial-credit-1"))).IsSuccessStatusCode);
+            Assert.False((await admin.GetFromJsonAsync<AiConfigDto>($"/api/ai/config?restaurantId={rid}"))!.NeedsPayMethod);
+            var onCredit = (await (await admin.PostAsJsonAsync("/api/ai/process", new AiProcessRequest("trial-press-credit", rid, Typed))).Content.ReadFromJsonAsync<AiProcessResponse>())!;
+            Assert.True(onCredit.PriceMills > 0);
             // Where no payment method is required, the next press simply goes on the bill.
             billing.RequirePaymentMethod = false;
             Assert.True((await site.PutAsJsonAsync("/api/system/billing/settings", billing)).IsSuccessStatusCode);

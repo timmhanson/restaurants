@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
-import type { GroupSettings, Onboarding, RestaurantDto } from '../api/types'
+import type { BillPayer, BillingActionResult, GroupBilling, GroupSettings, Onboarding, RestaurantDto } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import TrainingVideo from '../components/TrainingVideo'
 import { onboardingChanged } from '../components/SetupNotice'
@@ -201,6 +201,7 @@ export default function WelcomePage() {
         {current.id === 'restaurants' && <RestaurantsStep restaurants={restaurants} onChanged={async () => { await refreshContext(); setO(await api.get<Onboarding>('/onboarding')); onboardingChanged() }} />}
         {current.id === 'offers' && <OffersStep settings={settings} onSaved={refreshContext} />}
         {current.id === 'sending' && <SendingStep o={o} />}
+        {current.id === 'payment' && <PaymentStep onChanged={async () => { setO(await api.get<Onboarding>('/onboarding')); onboardingChanged() }} />}
         {current.id === 'people' && <PeopleStep o={o} />}
         {current.id === 'assistant' && <AssistantStep o={o} />}
         <div className="actions" style={{ marginTop: '1rem' }}>
@@ -261,7 +262,7 @@ function PersonalTour({ steps }: { steps: boolean }) {
     { show: has('ViewComments'), title: 'All Comments', to: '/comments', text: 'Every comment for your restaurants, to search, open and correct.' },
     { show: has('ViewAnalytics'), title: 'Analytics', to: '/analytics', text: 'What goes wrong most, where and when, and how quickly guests are answered.' },
     { show: isAdmin, title: 'Restaurants & Staff', to: '/restaurants', text: 'Each restaurant’s details and who works there. Add managers, and a shared team login that only enters cards.' },
-    { show: isAdmin, title: 'Billing', to: '/billing', text: 'What you are billed for cards mailed for you, and how it is paid.' },
+    { show: isAdmin, title: 'Billing', to: '/billing', text: has('PayOwnBills') && !isGroupWide ? 'What your restaurants are billed for. A restaurant can pay its own way: add a bank account or card for it there.' : 'What you are billed for cards mailed for you, and how it is paid.' },
     { show: isAdmin && has('DesignCards'), title: 'Card Design', to: '/card-design', text: 'Your logo, colours and wording on the card guests receive.' },
     { show: isGroupWide, title: 'Permissions and Settings', to: '/permissions', text: 'What owners and managers may do, and the choices on every card.' },
   ].filter((c) => c.show)
@@ -325,6 +326,12 @@ function Summary({ o, id }: { o: Onboarding; id: string }) {
   if (id === 'restaurants') return <>{o.restaurants.length === 0 ? 'None yet. The site needs at least one.' : o.restaurants.map((r) => r.name).join(', ')}</>
   if (id === 'offers') return <>{o.offers.length} offers and {o.reasons.length} reasons to choose from on a card.</>
   if (id === 'sending') return <>{!s ? '' : s.mail === 'off' ? 'You print cards yourselves and add a stamp.' : `Cards can be printed and mailed for you${s.mode === 'test' ? ' (in test mode for now: nothing is really mailed or charged)' : ''}.`}</>
+  if (id === 'payment') {
+    const p = o.payment
+    return <>{!p ? '' : p.covered ? (p.method ? `Paid with ${p.method}.` : 'Every restaurant has a payment method.')
+      : p.restaurantsWithout > 0 && !p.method && p.restaurantsWithout < o.restaurants.length ? `${p.restaurantsWithout} of your restaurants ${p.restaurantsWithout === 1 ? 'has' : 'have'} no payment method yet.`
+        : p.required ? 'No payment method yet. One is needed once your free uses are gone.' : 'No payment method yet.'}</>
+  }
   if (id === 'people') return <>{o.people.length === 0 ? 'Only you so far.' : `${o.people.length} ${o.people.length === 1 ? 'person has' : 'people have'} an account.`}</>
   if (id === 'assistant') return <>{o.assistant?.on ? (o.assistant.level.includes(' and ') ? `On, with a choice of levels: ${o.assistant.level}.` : `On, at the ${o.assistant.level} level.`) : 'Off. You can switch it on.'}</>
   return null
@@ -515,13 +522,129 @@ function SendingStep({ o }: { o: Onboarding }) {
             <dd>{s.mode === 'test' ? <><Badge kind="warn">test</Badge> Cards sent to be mailed are only tried out: nothing is printed, mailed or charged until this is switched to real.</>
               : s.mode === 'live' ? <><Badge kind="ok">real</Badge> Cards are printed, mailed and billed.</> : 'Each restaurant decides.'}</dd>
             <dt>Paying</dt>
-            <dd>{s.hasPayMethod ? 'A payment method is saved.' : s.payRequired ? <>A payment method is needed before cards can be mailed for real. Add one on <Link to="/billing">Billing</Link>.</> : <>Bills are on <Link to="/billing">Billing</Link>.</>}</dd>
+            <dd>{s.hasPayMethod ? 'A payment method is saved.' : s.payRequired ? <>A payment method is needed before cards can be mailed for real, once any free cards and credit are used. {o.payment ? 'Adding one is the next step.' : <>Add one on <Link to="/billing">Billing</Link>.</>}</> : <>Bills are on <Link to="/billing">Billing</Link>.</>}</dd>
           </>
         )}
         <dt>Who signs the cards</dt>
         <dd>Managers, owners and administrators sign with their own name. Cards entered with a shared team login are signed {s.signatureForAll ? `“${s.signatureForAll}”` : 'with the name set for each restaurant'}.</dd>
       </dl>
       <p className="muted small">Change any of this on <Link to="/settings">Settings</Link>; what the card looks like is on <Link to="/card-design">Card Design</Link>.</p>
+    </>
+  )
+}
+
+/**
+ * How the group pays: its own payment method, and one for any restaurant that pays its own way. The account or card
+ * is entered on the payment service's page, which sends the person back to this step; replacing, removing and
+ * automatic payment are on Billing.
+ */
+function PaymentStep({ onChanged }: { onChanged: () => Promise<void> }) {
+  const [params, setParams] = useSearchParams()
+  const [d, setD] = useState<GroupBilling | null>(null)
+  const [note, setNote] = useState<{ ok: boolean; message: string } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const finished = useRef(false)
+
+  useEffect(() => {
+    // Back from the payment service's page: read what was saved there, once, and tidy the address.
+    const session = params.get('session_id')
+    const saved = params.get('saved')
+    const payer = params.get('payer')
+    if (saved && !finished.current) {
+      finished.current = true
+      setParams({ step: 'payment' }, { replace: true })
+      if (saved === '1' && session) {
+        setBusy('finish')
+        api.post<BillingActionResult>(payer && /^\d+$/.test(payer) ? `/billing/payers/${payer}/finish` : '/billing/payment-method/finish', { sessionId: session })
+          .then(async (r) => { setD(r.billing); setNote({ ok: r.ok, message: r.message }); await onChanged() })
+          .catch((e) => setError((e as Error).message))
+          .finally(() => setBusy(null))
+        return
+      }
+      setNote({ ok: false, message: 'No payment method was saved. Nothing has changed.' })
+    }
+    api.get<GroupBilling>('/billing').then(setD).catch((e) => setError((e as Error).message))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const start = async (what: string, path: string, body?: unknown) => {
+    setBusy(what)
+    setError(null)
+    try {
+      const { url } = await api.post<{ url: string }>(`${path}?from=welcome`, body)
+      // The bank account or card is typed on the payment service's own page, never on this site.
+      window.location.assign(url)
+    } catch (e) {
+      setError((e as Error).message)
+      setBusy(null)
+    }
+  }
+
+  if (!d) return error ? <Alert kind="error">{error}</Alert> : <Spinner label={busy === 'finish' ? 'Saving your payment method…' : 'Loading…'} />
+  const pct = (n: number) => (n > 0 ? `${n}%` : 'nothing')
+  const restaurants = d.payers.filter((p) => p.current && p.restaurantId != null)
+  const how = (p: BillPayer) =>
+    p.method ? <><Badge kind="ok">{p.method.kind === 'bank' ? 'bank account' : 'card'}</Badge> {p.method.label}</>
+      : p.paidBy === 'group' ? <span className="muted">Paid with your investment group’s</span>
+        : p.paidBy === 'set' ? <span className="muted">Paid with its set’s payment method</span>
+          : d.payRequired ? <Badge kind="warn">no payment method</Badge> : <span className="muted">No payment method</span>
+  return (
+    <>
+      <p className="muted">
+        Your monthly bill is paid from a bank account or card you save. A bank account adds {pct(d.bankFeePercent)} to each bill, a credit card adds {pct(d.cardFeePercent)},
+        and a debit card adds nothing. The number is typed on our payment provider’s secure page and never reaches this site.
+        {d.payTest && ' Payments are in test mode: no money moves.'}
+      </p>
+      <p className="muted">
+        {d.payRequired
+          ? 'A restaurant needs something to be charged to before cards are mailed for it or the assistant is used there, once your free uses and any credit are gone. One payment method for your investment group covers every restaurant; a restaurant with its own pays its own way.'
+          : 'You can leave this for later: without a payment method, each bill says how to pay it.'}
+      </p>
+      {error && <Alert kind="error" onClose={() => setError(null)}>{error}</Alert>}
+      {note && <Alert kind={note.ok ? 'success' : 'warn'} onClose={() => setNote(null)}>{note.message}</Alert>}
+
+      <h3 style={{ margin: '0.75rem 0 0.35rem' }}>Your investment group</h3>
+      <div className="payer-list">
+        <div className="payer-row">
+          <div className="payer-what">
+            {d.method
+              ? <><Badge kind="ok">{d.method.kind === 'bank' ? 'bank account' : 'card'}</Badge> {d.method.label}<div className="muted small">Pays for every restaurant that has none of its own.</div></>
+              : <><Badge kind="neutral">none saved</Badge> <span className="muted">Pays for every restaurant that has none of its own.</span></>}
+          </div>
+          <div className="row-actions">
+            <button type="button" className={d.method ? 'btn' : 'btn btn-primary'} disabled={busy !== null} onClick={() => void start('group', '/billing/payment-method/start')}
+              aria-label={d.method ? 'Replace your investment group’s payment method' : 'Add a bank account or card for your investment group'}>
+              {busy === 'group' ? 'Opening…' : d.method ? 'Replace' : 'Add a bank account or card'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {restaurants.length > 0 && (
+        <>
+          <h3 style={{ margin: '1rem 0 0.1rem' }}>Each restaurant</h3>
+          <p className="muted small" style={{ margin: '0 0 0.35rem' }}>
+            Only if a restaurant should pay its own way, for example from its own account. It then gets a bill of its own each month. Its owner can add it later, too.
+          </p>
+          <div className="payer-list">
+            {restaurants.map((p) => (
+              <div className="payer-row" key={p.unit}>
+                <div className="payer-what"><strong>{p.name}</strong><div>{how(p)}</div></div>
+                <div className="row-actions">
+                  <button type="button" className="btn" disabled={busy !== null} onClick={() => void start(p.unit, '/billing/payers/start', { unit: p.unit })}
+                    aria-label={p.method ? `Replace the payment method for ${p.name}` : `Add a bank account or card for ${p.name}`}>
+                    {busy === p.unit ? 'Opening…' : p.method ? 'Replace' : 'Add its own'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="muted small" style={{ marginTop: '0.75rem' }}>
+        Removing one, and paying each new bill automatically, are on <Link to="/billing">Billing</Link>, with your bills.
+      </p>
     </>
   )
 }

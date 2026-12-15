@@ -35,6 +35,8 @@ public class OnboardingTests(ApiFactory factory)
             }
             var admin = await factory.LoginAsync("onboard-admin", "Onboard!12345");
             async Task<OnboardingDto> Now() => (await admin.GetFromJsonAsync<OnboardingDto>("/api/onboarding"))!;
+            // Paying on the site is set up (the same key the billing tests use, so nothing saved under it is forgotten).
+            Assert.Equal(HttpStatusCode.OK, (await site.PutAsJsonAsync("/api/system/stripe", new StripeKeyRequest("rk_test_fake-key-for-unit-tests-STRP"))).StatusCode);
             async Task<List<string>> Attention() => (await site.GetFromJsonAsync<SystemOverview>("/api/system/overview"))!.Attention.Select(a => a.Title).ToList();
 
             // Somebody who does not run a group has nothing to do, and cannot move its set-up on.
@@ -63,8 +65,10 @@ public class OnboardingTests(ApiFactory factory)
             Assert.Equal(("new", true, name, false), (first.Status, first.CanRun, first.GroupName, first.MinimumMet));
             Assert.Equal("Good talking with you. Check the addresses.", first.WelcomeNote);
             Assert.NotNull(first.WelcomeNoteBy);
-            // A new group decides about the assistant for itself (New Group Defaults), so it has that step too.
-            Assert.Equal(["group", "restaurants", "offers", "sending", "people", "assistant"], first.Steps.Select(s => s.Id));
+            // A new group decides about the assistant for itself (New Group Defaults), so it has that step too; how it
+            // pays is a step wherever paying on the site is set up.
+            Assert.Equal(["group", "restaurants", "offers", "sending", "payment", "people", "assistant"], first.Steps.Select(s => s.Id));
+            Assert.Equal(((string?)null, false), (first.Payment!.Method, first.Payment.Covered));
             Assert.Equal(["restaurants"], first.Steps.Where(s => s.Required).Select(s => s.Id));
             Assert.NotEmpty(first.Offers);
             Assert.Contains($"{name} has not finished setting up", await Attention());
@@ -90,7 +94,7 @@ public class OnboardingTests(ApiFactory factory)
             Assert.Equal("done", done.Status);
             Assert.NotNull(done.CompletedAt);
             Assert.False((await Now()).Tour);
-            Assert.Equal([true, true, false, false, false, false], done.Steps.Select(s => s.Confirmed));
+            Assert.Equal([true, true, false, false, false, false, false], done.Steps.Select(s => s.Confirmed));
             Assert.DoesNotContain($"{name} has not finished setting up", await Attention());
 
             // The System Administrator sees where it stands, and can have the group welcomed again without undoing anything.

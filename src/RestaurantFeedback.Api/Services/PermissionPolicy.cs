@@ -32,7 +32,7 @@ public static class PermissionPolicy
     public const string Yes = "yes", No = "no", Group = "group", Each = "each", All = "all", None = "none", Site = "site", Owners = "owners";
 
     /// <summary>Permissions that belong to owners and are never given to a manager.</summary>
-    public const ManagerPermission OwnerOnly = ManagerPermission.ManageStaff | ManagerPermission.SetPermissions | ManagerPermission.EditRestaurants | ManagerPermission.DesignCards | ManagerPermission.ManageAiAssistant;
+    public const ManagerPermission OwnerOnly = ManagerPermission.ManageStaff | ManagerPermission.SetPermissions | ManagerPermission.EditRestaurants | ManagerPermission.DesignCards | ManagerPermission.ManageAiAssistant | ManagerPermission.PayOwnBills;
     public const ManagerPermission ForManagers = ManagerPermission.All & ~OwnerOnly;
 
     public static IEnumerable<ManagerPermission> Each_() =>
@@ -62,7 +62,7 @@ public static class PermissionPolicy
         _ => ManagerPermission.None
     };
 
-    public static bool SpendsMoney(ManagerPermission p) => p is ManagerPermission.BuyPostage or ManagerPermission.UseAiAssistant;
+    public static bool SpendsMoney(ManagerPermission p) => p is ManagerPermission.BuyPostage or ManagerPermission.UseAiAssistant or ManagerPermission.PayOwnBills;
 
     public static List<PermissionState> States(OwnerGroup? g)
     {
@@ -101,6 +101,7 @@ public static class PermissionPolicy
         ManagerPermission.DesignCards => "Change a restaurant's coupon card design",
         ManagerPermission.UseAiAssistant => "Spend money: use the AI assistant to fill in a card (each press of Process is charged)",
         ManagerPermission.ManageAiAssistant => "Switch the AI assistant on or off where the group decides, and choose its level and rewards",
+        ManagerPermission.PayOwnBills => "Spend money: save a bank account or card for their own restaurant's bill, and pay that bill with it",
         _ => p.ToString()
     };
 

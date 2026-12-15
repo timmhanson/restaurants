@@ -57,7 +57,7 @@ public enum ManagerPermission
     BuyPostage = 256,
     /// <summary>Change how many days after a card is sent the guest should be followed up with, at the manager's restaurants.</summary>
     SetFollowUpDays = 512,
-    // The next four belong to owners and are never given to a manager (PermissionPolicy.OwnerOnly).
+    // The next four (and ManageAiAssistant and PayOwnBills below) belong to owners and are never given to a manager (PermissionPolicy.OwnerOnly).
     /// <summary>Add, change, reset and suspend the managers and team logins at their restaurants, and assign them to restaurants.</summary>
     ManageStaff = 1024,
     /// <summary>Choose what each manager may do.</summary>
@@ -70,8 +70,10 @@ public enum ManagerPermission
     ManageAiAssistant = 16384,
     /// <summary>Spend money: press Process on the AI assistant when entering a card (each press is charged to the group). For owners and managers; team logins never hold it.</summary>
     UseAiAssistant = 32768,
+    /// <summary>Spend money: save a bank account or card for the bill of a restaurant of their own, switch on its automatic payment, and pay that bill with it. Owner-only.</summary>
+    PayOwnBills = 65536,
     All = ViewComments | EditComments | DeleteComments | MarkResponded | ViewAnalytics | ExportComments | ViewAudit | ManageTeamLogin | BuyPostage | SetFollowUpDays
-        | ManageStaff | SetPermissions | EditRestaurants | DesignCards | ManageAiAssistant | UseAiAssistant
+        | ManageStaff | SetPermissions | EditRestaurants | DesignCards | ManageAiAssistant | UseAiAssistant | PayOwnBills
 }
 
 /// <summary>An investment / ownership group. The tenant boundary for users and restaurants.</summary>

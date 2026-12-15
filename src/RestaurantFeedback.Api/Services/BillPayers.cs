@@ -17,13 +17,21 @@ public record Payer(string? Unit, string? For, string CustomerId, string MethodI
 
 /// <summary>One of the bills a group's month is split into, which can have a payment method of its own.</summary>
 /// <param name="RestaurantId">The restaurant, when the bill is one restaurant's.</param>
-public record BillUnit(string Unit, string Name, int? RestaurantId);
+/// <param name="Alone">Billed by itself now: false for a restaurant that would only get its own bill once it has its own method.</param>
+/// <param name="PaidBy">What its charges are charged to now: its own method, its set's, the group's, or nothing (PaidBys).</param>
+public record BillUnit(string Unit, string Name, int? RestaurantId, bool Alone, string PaidBy);
+
+public static class PaidBys
+{
+    public const string Own = "own", Set = "set", Group = "group", None = "none";
+}
 
 /// <summary>
-/// Who pays each bill. A group that has its month split into a bill for each restaurant (or for each set of
-/// restaurants) can save a payment method for any of those bills; a bill without one of its own is paid with the
-/// group's. Everything that charges, shows what a bill would be charged to, or asks whether a group can pay goes
-/// through here, so the answer is the same everywhere.
+/// Who pays each bill. Any restaurant can have a payment method of its own, and one that does is billed by itself
+/// whatever way the group has its month split; a set of restaurants the group bills together can have one too. A
+/// bill without one of its own is paid with the group's. Everything that divides a month into bills, charges, shows
+/// what a bill would be charged to, or asks whether a group can pay goes through here, so the answer is the same
+/// everywhere.
 /// </summary>
 public class BillPayers(AppDbContext db, SiteMailing site)
 {
@@ -31,25 +39,51 @@ public class BillPayers(AppDbContext db, SiteMailing site)
     public static string SetUnit(string set) => $"s:{set.Trim().ToLowerInvariant()}";
 
     /// <summary>
-    /// The bills the group's month is split into now, each of which can have its own method: its restaurants, or
-    /// the sets it has named. Restaurants in no set share a bill that is paid with the group's method, so that bill
-    /// is not listed; a group with one bill for everything has none.
+    /// What can have a payment method of its own: the sets the group bills together (when it bills by set), then
+    /// every restaurant. The bill shared by restaurants in no set, and one bill for everything, are paid with the
+    /// group's method, so they are not listed.
     /// </summary>
     public async Task<List<BillUnit>> UnitsAsync(int groupId, CancellationToken ct = default)
     {
-        var split = BillSplits.Of(await db.GroupBilling.AsNoTracking().FirstOrDefaultAsync(b => b.GroupId == groupId, ct));
-        if (split == BillSplits.One) return [];
+        var billing = await db.GroupBilling.AsNoTracking().FirstOrDefaultAsync(b => b.GroupId == groupId, ct);
+        var split = BillSplits.Of(billing);
+        var group = billing?.PayMethodId is not null;
+        var own = await OwnUnitsAsync(groupId, ct);
         var restaurants = await db.Restaurants.AsNoTracking().Where(r => r.GroupId == groupId && r.IsActive).OrderBy(r => r.Name).Select(r => new { r.Id, r.Name, r.BillSet }).ToListAsync(ct);
-        if (split == BillSplits.Restaurant) return restaurants.Select(r => new BillUnit(RestaurantUnit(r.Id), r.Name, r.Id)).ToList();
-        return restaurants.Where(r => !string.IsNullOrWhiteSpace(r.BillSet)).GroupBy(r => SetUnit(r.BillSet!)).OrderBy(g => g.Key)
-            .Select(g => new BillUnit(g.Key, g.First().BillSet!.Trim(), null)).ToList();
+        string PaidBy(string unit, bool isSet) => own.Contains(unit) ? isSet ? PaidBys.Set : PaidBys.Own : group ? PaidBys.Group : PaidBys.None;
+        var sets = split != BillSplits.Sets ? [] : restaurants.Where(r => !string.IsNullOrWhiteSpace(r.BillSet)).GroupBy(r => SetUnit(r.BillSet!)).OrderBy(g => g.Key)
+            .Select(g => new BillUnit(g.Key, g.First().BillSet!.Trim(), null, true, own.Contains(g.Key) ? PaidBys.Own : group ? PaidBys.Group : PaidBys.None)).ToList();
+        return sets.Concat(restaurants.Select(r =>
+        {
+            var unit = UnitFor(split, r.Id, r.Name, r.BillSet, own).Unit;
+            return new BillUnit(RestaurantUnit(r.Id), r.Name, r.Id, unit == RestaurantUnit(r.Id), PaidBy(unit, unit.StartsWith("s:")));
+        })).ToList();
     }
 
-    /// <summary>The unit a restaurant's charges are billed with now, or null when they go on a bill paid with the group's method.</summary>
-    private static string? UnitOf(string split, int restaurantId, string? set) =>
-        split == BillSplits.Restaurant ? RestaurantUnit(restaurantId)
-        : split == BillSplits.Sets && !string.IsNullOrWhiteSpace(set) ? SetUnit(set)
-        : null;
+    /// <summary>
+    /// The group's active restaurants whose charges have something to be charged to: the restaurant's own method, its
+    /// set's, or the group's. Where a payment method is required, cards are mailed and the assistant is used for
+    /// the others only on the group's free uses and credit.
+    /// </summary>
+    public async Task<HashSet<int>> CoveredRestaurantsAsync(int groupId, CancellationToken ct = default) =>
+        (await UnitsAsync(groupId, ct)).Where(u => u.RestaurantId is not null && u.PaidBy != PaidBys.None).Select(u => u.RestaurantId!.Value).ToHashSet();
+
+    /// <summary>The same for one restaurant.</summary>
+    public async Task<bool> CoveredAsync(int groupId, int restaurantId, CancellationToken ct = default) => (await CoveredRestaurantsAsync(groupId, ct)).Contains(restaurantId);
+
+    /// <summary>The units of a group that have a payment method of their own.</summary>
+    public async Task<HashSet<string>> OwnUnitsAsync(int groupId, CancellationToken ct = default) =>
+        (await db.BillPayers.AsNoTracking().Where(p => p.GroupId == groupId && p.PayMethodId != null).Select(p => p.Unit).ToListAsync(ct)).ToHashSet();
+
+    /// <summary>
+    /// The bill a restaurant's charges go on, and what that bill is called. A restaurant with a payment method of its
+    /// own is billed by itself; otherwise as the group has its month split: by restaurant, with its set (or with the
+    /// other restaurants in no set, unit "s:"), or on the one bill for everything (unit "").
+    /// </summary>
+    public static (string Unit, string? Name) UnitFor(string split, int restaurantId, string restaurant, string? set, IReadOnlySet<string> own) =>
+        split == BillSplits.Restaurant || own.Contains(RestaurantUnit(restaurantId)) ? (RestaurantUnit(restaurantId), restaurant)
+        : split == BillSplits.Sets ? string.IsNullOrWhiteSpace(set) ? ("s:", BillSplits.OtherRestaurants) : (SetUnit(set), set.Trim())
+        : ("", null);
 
     public static Payer? Of(GroupBilling? b) =>
         b is { PayMethodId: not null, PayCustomerId: not null, PayKind: not null }
@@ -80,14 +114,9 @@ public class BillPayers(AppDbContext db, SiteMailing site)
     /// </summary>
     public async Task<bool> CoveredAsync(int groupId, CancellationToken ct = default)
     {
-        var b = await db.GroupBilling.AsNoTracking().FirstOrDefaultAsync(x => x.GroupId == groupId, ct);
-        if (b?.PayMethodId is not null) return true;
-        var split = BillSplits.Of(b);
-        if (split == BillSplits.One) return false;
-        var paid = (await db.BillPayers.AsNoTracking().Where(p => p.GroupId == groupId && p.PayMethodId != null).Select(p => p.Unit).ToListAsync(ct)).ToHashSet();
-        if (paid.Count == 0) return false;
-        var restaurants = await db.Restaurants.AsNoTracking().Where(r => r.GroupId == groupId && r.IsActive).Select(r => new { r.Id, r.BillSet }).ToListAsync(ct);
-        return restaurants.Count > 0 && restaurants.All(r => UnitOf(split, r.Id, r.BillSet) is { } unit && paid.Contains(unit));
+        if (await db.GroupBilling.AsNoTracking().AnyAsync(x => x.GroupId == groupId && x.PayMethodId != null, ct)) return true;
+        var restaurants = (await UnitsAsync(groupId, ct)).Where(u => u.RestaurantId is not null).ToList();
+        return restaurants.Count > 0 && restaurants.All(u => u.PaidBy != PaidBys.None);
     }
 
     /// <summary>

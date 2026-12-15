@@ -1796,15 +1796,27 @@ public class PostGridTests(ApiFactory factory)
                 return await db.SaveChangesAsync();
             });
 
-            // With one bill for everything, no bill can have a method of its own.
-            Assert.Empty((await Mine()).Payers);
-            Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/billing/payers/start", new BillPayerStart($"r{rid}"))).StatusCode);
+            // Every restaurant is offered a payment method of its own, however the month is billed. With one bill for
+            // everything none is billed by itself yet, and with no method anywhere none has anything to be charged to.
+            var one = await Mine();
+            Assert.Equal(new[] { $"r{rid}", $"r{second}" }.Order(), one.Payers.Where(p => p.Current).Select(p => p.Unit).Order());
+            Assert.All(one.Payers, p => Assert.Equal(((PayMethodDto?)null, false, "none"), (p.Method, p.Alone, p.PaidBy)));
+            Assert.Equal(new[] { firstName, "Own Payer Second" }.Order(), one.Uncovered.Order());
 
-            // A bill for each restaurant: each can have one, and none has yet. Only the group's administrators save them.
+            // An owner is offered it for a restaurant of their own, and no other, unless that is taken away from owners.
+            async Task<GroupBillingDto> Theirs() => (await owner.GetFromJsonAsync<GroupBillingDto>("/api/billing"))!;
+            Task<HttpResponseMessage> Owners(string rule) => site.PutAsJsonAsync($"/api/system/groups/{groupId}/permissions", new PermissionRulesRequest([new PermissionRuleChange("PayOwnBills", rule, null)]));
+            var theirs = await Theirs();
+            Assert.Equal((false, true, $"r{rid}"), (theirs.CanManage, theirs.CanManageOwn, Assert.Single(theirs.Payers).Unit));
+            Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync("/api/billing/payers/start", new BillPayerStart($"r{second}"))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Owners("no")).StatusCode);
+            Assert.Equal((false, 0), ((await Theirs()).CanManageOwn, (await Theirs()).Payers.Count));
+
+            // A bill for each restaurant: each is billed by itself. Without the permission only the group's administrators save a method.
             Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/billing/split", new BillSplitRequest("restaurant", null))).StatusCode);
             var none = await Mine();
             Assert.Equal(new[] { $"r{rid}", $"r{second}" }.Order(), none.Payers.Where(p => p.Current).Select(p => p.Unit).Order());
-            Assert.All(none.Payers, p => Assert.Null(p.Method));
+            Assert.All(none.Payers, p => Assert.Equal(((PayMethodDto?)null, true), (p.Method, p.Alone)));
             Assert.False(none.PayCovered);
             Assert.Empty((await owner.GetFromJsonAsync<GroupBillingDto>("/api/billing"))!.Payers);
             Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync("/api/billing/payers/start", new BillPayerStart($"r{rid}"))).StatusCode);
@@ -1827,6 +1839,10 @@ public class PostGridTests(ApiFactory factory)
             // The group's own method is untouched, and one restaurant without a method means not every bill can be paid yet.
             Assert.Null(savedFirst.Billing.Method);
             Assert.False(savedFirst.Billing.PayCovered);
+            Assert.Equal(["Own Payer Second"], savedFirst.Billing.Uncovered);
+            // Whether a payment method is needed is asked restaurant by restaurant: the one with its own is not held back by the other.
+            var mailing = (await admin.GetFromJsonAsync<PrintConfig>("/api/comments/print-config"))!.MailRestaurants;
+            Assert.Equal((false, true), (mailing.Single(r => r.RestaurantId == rid).OnCredit, mailing.Single(r => r.RestaurantId == second).OnCredit));
 
             // The second saves a bank account. Now every bill has something to be charged to, with no method for the group at all.
             Assert.True((await admin.PostAsJsonAsync("/api/billing/payers/start", new BillPayerStart($"r{second}"))).IsSuccessStatusCode);
@@ -1901,11 +1917,42 @@ public class PostGridTests(ApiFactory factory)
             Assert.Equal("pm_own_first", ChargesFor(a.Number)[^1].MethodId);
             Assert.Equal("paid", (await Bills()).Single(i => i.Id == a.Id).Status);
 
-            // Back to one bill for everything: the restaurant's method is left over, shown as no longer used, and can be removed.
+            // Back to one bill for everything: the restaurant with a method of its own is still billed by itself, and
+            // the rest go on one bill paid with the group's.
             Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/billing/split", new BillSplitRequest("one", null))).StatusCode);
-            var left = Assert.Single((await Mine()).Payers);
-            Assert.Equal(($"r{rid}", false, "Visa debit card ending 1111"), (left.Unit, left.Current, left.Method!.Label));
-            Assert.Empty((await (await admin.DeleteAsync($"/api/billing/payers/{firstPayer}")).Content.ReadFromJsonAsync<GroupBillingDto>())!.Payers);
+            var back = await Mine();
+            Assert.Equal((true, "own"), (back.Payers.Single(p => p.Unit == $"r{rid}").Alone, back.Payers.Single(p => p.Unit == $"r{rid}").PaidBy));
+            Assert.Equal((false, "group"), (back.Payers.Single(p => p.Unit == $"r{second}").Alone, back.Payers.Single(p => p.Unit == $"r{second}").PaidBy));
+            Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/billing/auto-pay", new AutoPayRequest(false))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync($"/api/billing/payers/{firstPayer}/auto-pay", new AutoPayRequest(false))).StatusCode);
+            await Db(async db => { db.MailInvoices.RemoveRange(db.MailInvoices.Where(i => i.GroupId == groupId && i.Month == month)); return await db.SaveChangesAsync(); });
+            await Issue();
+            bills = await Bills();
+            a = bills.Single(b => b.For == firstName);
+            var rest = bills.Single(b => b.For == "Other restaurants");
+            Assert.Equal((200, true, "Visa debit card ending 1111"), (a.DueCents, a.PayOwn, a.PayWith));
+            Assert.Equal((100, false, "Visa credit card ending 4242"), (rest.DueCents, rest.PayOwn, rest.PayWith));
+
+            // Owners are allowed again. The first restaurant's owner sees its method and its bill, nothing of the
+            // group's, and pays that bill with the restaurant's own method; never the group's bill.
+            Assert.Equal(HttpStatusCode.OK, (await Owners("group")).StatusCode);
+            theirs = await Theirs();
+            Assert.Equal((true, (PayMethodDto?)null, "Visa debit card ending 1111"), (theirs.CanManageOwn, theirs.Method, Assert.Single(theirs.Payers).Method!.Label));
+            Assert.Equal(a.Id, Assert.Single(theirs.Invoices, i => i.Month == month).Id);
+            Assert.Empty(theirs.Credits);
+            Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync($"/api/billing/invoices/{rest.Id}/pay", new PayInvoiceRequest(103))).StatusCode);
+            var before = ChargesFor(a.Number).Count;
+            var ownerPaid = (await (await owner.PostAsJsonAsync($"/api/billing/invoices/{a.Id}/pay", new PayInvoiceRequest(200))).Content.ReadFromJsonAsync<BillingActionResult>())!;
+            Assert.True(ownerPaid.Ok);
+            Assert.Equal((before + 1, "pm_own_first"), (ChargesFor(a.Number).Count, ChargesFor(a.Number)[^1].MethodId));
+            Assert.Equal("paid", ownerPaid.Billing.Invoices.Single(i => i.Id == a.Id).Status);
+            // The owner switches its automatic payment, and takes the method away: the restaurant goes back onto the group's bills.
+            Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"/api/billing/payers/{firstPayer}/auto-pay", new AutoPayRequest(true))).StatusCode);
+            var gone = Assert.Single((await (await owner.DeleteAsync($"/api/billing/payers/{firstPayer}")).Content.ReadFromJsonAsync<GroupBillingDto>())!.Payers);
+            Assert.Equal(((PayMethodDto?)null, false, false, "group"), (gone.Method, gone.AutoPay, gone.Alone, gone.PaidBy));
+            // And can add one again, sent back to wherever they started from.
+            var again = (await (await owner.PostAsJsonAsync("/api/billing/payers/start?from=welcome", new BillPayerStart($"r{rid}"))).Content.ReadFromJsonAsync<PaySetupStart>())!;
+            Assert.Contains(Uri.EscapeDataString("/welcome?step=payment"), again.Url);
 
             // Each step is in the audit log, tagged with the restaurant, and says whose method it was.
             var audit = await Db(db => Task.FromResult(db.AuditLogs.Where(x => x.GroupId == groupId).ToList()));
@@ -1932,6 +1979,7 @@ public class PostGridTests(ApiFactory factory)
                 (b.PayCustomerId, b.PayMethodId, b.PayKind, b.PayFunding, b.PayLabel, b.PayMandateId, b.AutoPay, b.RequirePayMethod) = had;
                 return await db.SaveChangesAsync();
             });
+            await site.PutAsJsonAsync($"/api/system/groups/{groupId}/permissions", new PermissionRulesRequest([new PermissionRuleChange("PayOwnBills", "group", null)]));
             await SaveSettings(site, s => s.HandPrintCents = 3);
         }
     }

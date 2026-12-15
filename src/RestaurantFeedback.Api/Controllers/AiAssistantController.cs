@@ -27,7 +27,7 @@ namespace RestaurantFeedback.Api.Controllers;
 [ApiController]
 [Route("api/ai")]
 [Authorize]
-public class AiAssistantController(AppDbContext db, CurrentUserProvider users, IGroupSettingsStore settingsStore, IAiDrafter drafter, AiLedger ledger, AiOptions options, AuditService audit, FreeUses freeUses, SiteMailing siteMailing, BillPayers payers) : ControllerBase
+public class AiAssistantController(AppDbContext db, CurrentUserProvider users, IGroupSettingsStore settingsStore, IAiDrafter drafter, AiLedger ledger, AiOptions options, AuditService audit, FreeUses freeUses, SiteMailing siteMailing, BillPayers payers, MailLedger mailLedger) : ControllerBase
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -42,11 +42,17 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
         AiLevels.All.Select(l => new AiLevelDto(l.Id, l.Label, l.Says, l.PriceMills, AiLevels.Price(l.PriceMills)) { Allowed = max is null || AiLevels.Within(l, max) }).ToList();
 
     /// <summary>
-    /// The group must have a payment method saved (the site's rule, or its own) and has none that its bills could
-    /// be charged to: neither its own, nor one for every restaurant's bill.
+    /// A payment method must be saved (the site's rule, or the group's own) before a press at this restaurant can be
+    /// charged: its charges have nothing to be charged to (no method of its own, of its set, or of the group), and
+    /// the group's credit does not cover the press either. It is asked restaurant by restaurant.
     /// </summary>
-    private async Task<bool> MustPayFirst(GroupBilling? b, int groupId, CancellationToken ct) =>
-        (b?.RequirePayMethod ?? siteMailing.Billing.RequirePaymentMethod) && !await payers.CoveredAsync(groupId, ct);
+    private async Task<bool> MustPayFirst(GroupBilling? b, int groupId, int restaurantId, int priceMills, CancellationToken ct)
+    {
+        if (!(b?.RequirePayMethod ?? siteMailing.Billing.RequirePaymentMethod) || await payers.CoveredAsync(groupId, restaurantId, ct)) return false;
+        // Credit not already spoken for by cards, less what the assistant has been charged this month (not on a bill yet).
+        var credit = await mailLedger.SpendableCreditAsync(groupId, ct) * 10 - (await ledger.ThisMonthAsync(groupId, ct)).Mills;
+        return credit < priceMills;
+    }
 
     private Task<GroupBilling?> Row(int groupId, CancellationToken ct) => db.GroupBilling.FirstOrDefaultAsync(b => b.GroupId == groupId, ct);
 
@@ -63,7 +69,7 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
         var freeLeft = await freeUses.LeftAsync(groupId, FreeKinds.Assistant, ct);
         return new AiConfigDto(true, rules.Level.Label, rules.Level.PriceMills, AiLevels.Price(rules.Level.PriceMills), Faces(await settingsStore.GetAsync(groupId, ct)))
         {
-            FreeLeft = freeLeft, NeedsPayMethod = freeLeft == 0 && await MustPayFirst(billing, groupId, ct),
+            FreeLeft = freeLeft, NeedsPayMethod = freeLeft == 0 && await MustPayFirst(billing, groupId, restaurantId, rules.Levels.Min(l => l.PriceMills), ct),
             Levels = rules.Levels.Select(l => new AiLevelDto(l.Id, l.Label, l.Says, l.PriceMills, AiLevels.Price(l.PriceMills))).ToList()
         };
     }
@@ -102,10 +108,10 @@ public class AiAssistantController(AppDbContext db, CurrentUserProvider users, I
         // A free use if the group has any left (a trial, or given by the System Administrator). After those, a press is
         // charged to the group's bill, which needs a way to pay on file wherever the group must have one.
         var isFree = await freeUses.LeftAsync(groupId, FreeKinds.Assistant, ct) > 0;
-        if (!isFree && await MustPayFirst(await Row(groupId, ct), groupId, ct))
+        if (!isFree && await MustPayFirst(await Row(groupId, ct), groupId, restaurant.Id, level.PriceMills, ct))
         {
             await audit.LogAsync(me, "AiAssistantNeedsPayMethod", "Group", groupId, new { Level = level.Label }, restaurant.Id);
-            return BadRequest(new { code = "NeedsPayMethod", message = "Your investment group\u2019s free uses of the assistant are used up. To keep using it, an administrator adds a payment method on Billing. Until then, fill in the card yourself." });
+            return BadRequest(new { code = "NeedsPayMethod", message = $"Your investment group\u2019s free uses of the assistant are used up. To keep using it at {restaurant.Name}, a payment method is saved on Billing, for the restaurant or for the investment group. Until then, fill in the card yourself." });
         }
         var (_, used) = await ledger.ThisMonthAsync(groupId, ct);
         if (!isFree && used + level.PriceMills > rules.LimitCents * 10)

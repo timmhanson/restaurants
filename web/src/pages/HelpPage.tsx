@@ -181,10 +181,17 @@ export default function HelpPage() {
         <>
           <p><strong>Billing</strong> shows what the group is billed each month for cards mailed for you and cards you print yourself, any free cards or credit you still have, and how the bill is paid.</p>
           <p>A payment method is added on a secure page of the payment company’s own. Card and bank numbers are never typed into this site or kept by it.</p>
+          {(isGroupWide || has('PayOwnBills')) && (
+            <p>
+              <strong>A restaurant paying its own way.</strong> On Billing, <strong>Who pays each bill</strong> lists your restaurants: press <strong>Add its own</strong> beside
+              one to save a bank account or card for it alone. From the next bills it gets a bill of its own, paid with that. A restaurant without one is paid by the
+              investment group. Each one has its own automatic payment.{' '}
+              {isGroupWide ? 'You can do this for any restaurant, and an owner for their own unless Permissions says otherwise.' : 'You see and pay the bills of the restaurants you have done this for; the rest are your investment group’s.'}
+            </p>
+          )}
           <p>
-            <strong>Each restaurant paying its own bill.</strong> Under <strong>How you are billed</strong>, choose a bill for each restaurant (or for sets of
-            restaurants you put together). <strong>Who pays each bill</strong> then lists them: press <strong>Add its own</strong> beside one to save a bank account or card
-            for that bill alone. A bill with none of its own is paid with your investment group’s payment method. Each one has its own automatic payment.
+            Where a payment method is needed before cards are mailed or the assistant is used, that is asked restaurant by restaurant: a restaurant with one is not
+            held back by another that has none. While your investment group has free uses or credit, a restaurant with no payment method can still use them.
           </p>
         </>
       ),
@@ -218,7 +225,7 @@ export default function HelpPage() {
     },
   // Permissions change who sees what; `has` is a new function each render, so the user object stands for them.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [user, isAdmin, isGroupWide, isTeamMember, canSend, above, aiOffered])
+  ], [user, has, isAdmin, isGroupWide, isTeamMember, canSend, above, aiOffered])
 
   if (!contextLoaded) return <Spinner />
 

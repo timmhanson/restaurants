@@ -630,7 +630,15 @@ public record InvoiceDto(int Id, string Number, string Month, string MonthName, 
 /// One of the bills a group's month is split into, and the payment method saved for it alone (none: it is paid
 /// with the group's). Current is false for a method left over from a bill the group no longer gets.
 /// </summary>
-public record BillPayerDto(string Unit, string Name, int? Id, PayMethodDto? Method, bool AutoPay, bool Current, decimal FeePercent);
+public record BillPayerDto(string Unit, string Name, int? Id, PayMethodDto? Method, bool AutoPay, bool Current, decimal FeePercent)
+{
+    /// <summary>The restaurant, when this is one restaurant's.</summary>
+    public int? RestaurantId { get; init; }
+    /// <summary>Billed by itself now. A restaurant on a shared bill gets a bill of its own once it has its own method.</summary>
+    public bool Alone { get; init; }
+    /// <summary>What its charges are charged to now: own, set, group or none.</summary>
+    public string PaidBy { get; init; } = "none";
+}
 public record BillPayerStart([MaxLength(80)] string? Unit);
 /// <summary>How a group has its month billed. Split: one, restaurant or sets. Sets: each restaurant's set name (for "sets").</summary>
 public record BillSplitDto(string Split, List<BillSetRow> Sets);
@@ -652,6 +660,10 @@ public record GroupBillingDto(bool CanManage, bool MailAvailable, bool Test, int
     public List<BillPayerDto> Payers { get; init; } = [];
     /// <summary>Every bill the group would get has a saved method to be charged to: the group's, or one of its own for every restaurant.</summary>
     public bool PayCovered { get; init; }
+    /// <summary>An owner who may save a payment method for restaurants of their own, and see and pay those restaurants' bills.</summary>
+    public bool CanManageOwn { get; init; }
+    /// <summary>The restaurants (of this person's) that have nothing to be charged to: no method of their own, of their set, or of the group.</summary>
+    public List<string> Uncovered { get; init; } = [];
     public List<GroupCreditLine> Credits { get; init; } = [];
     /// <summary>What the group is billed for each card it prints itself for a stamp by hand, in cents (0 when nothing is).</summary>
     public int PrintFeeCents { get; init; }
@@ -752,7 +764,11 @@ public record SystemBillingDto(Services.BillingSettings Settings, bool MailReady
 /// <param name="MailEnabled">Switches mailing on or off for the group. Left out, it stays as it is.</param>
 /// <param name="PayRule">"site" (follow the site's setting), "required" or "notrequired": whether the group must save a payment method before mailing. Left out, it stays as it is.</param>
 public record GroupBillingTermsRequest(int? FeeCents, int? LimitCents, bool? MailEnabled = null, string? PayRule = null);
-public record MailRestaurantInfo(int RestaurantId, bool On, bool Live, bool Ready);
+public record MailRestaurantInfo(int RestaurantId, bool On, bool Live, bool Ready)
+{
+    /// <summary>A payment method is required and this restaurant has nothing to be charged to: its cards are mailed only on the group's free cards and credit.</summary>
+    public bool OnCredit { get; init; }
+}
 
 /// <summary>
 /// An investment group's settings as the System Administrator sets them, with each restaurant's own choices.
@@ -863,12 +879,16 @@ public record OnboardingPerson(string Name, string Role, bool NotSignedInYet);
 /// <param name="PrintFeeCents">What a card the group prints itself costs.</param>
 public record OnboardingSending(string Mail, bool GroupDecidesMail, string Mode, int PriceCents, int PrintFeeCents, bool HasPayMethod, bool PayRequired, string? SignatureForAll);
 public record OnboardingAssistant(bool On, bool GroupDecides, string Level, string Price);
+/// <summary>How the group pays, for Getting Started: whether a method is needed, the group's own, and how many restaurants have nothing to be charged to.</summary>
+public record OnboardingPayment(bool Required, string? Method, bool Covered, int RestaurantsWithout);
 /// <param name="Status">new (not started), open (started or left for later), done, or none (not this person's to do).</param>
 /// <param name="MinimumMet">There is at least one restaurant, which is all the site needs to be used.</param>
 public record OnboardingDto(string Status, bool CanRun, string GroupName, string DisplayName, string? WelcomeNote, string? WelcomeNoteBy, List<OnboardingStepDto> Steps, bool MinimumMet,
     List<OnboardingRestaurant> Restaurants, List<OnboardingPerson> People, OnboardingSending? Sending, OnboardingAssistant? Assistant, List<string> Offers, List<string> Reasons, DateTime? CompletedAt)
 {
     public static readonly OnboardingDto NotMine = new(Controllers.Onboarding.None, false, "", "", null, null, [], true, [], [], null, null, [], [], null);
+    /// <summary>Left out where paying on the site is not set up.</summary>
+    public OnboardingPayment? Payment { get; init; }
     /// <summary>This person has not had their own welcome yet: the tour of what they can do here (owners, managers, and administrators of a group that is already set up).</summary>
     public bool Tour { get; init; }
 }

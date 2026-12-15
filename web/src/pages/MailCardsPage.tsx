@@ -201,9 +201,13 @@ export default function MailCardsPage() {
   const mixed = liveToSend.length > 0 && liveToSend.length < toSend.length
   const total = liveToSend.length * config.mailCentsPerCard
   const overLimit = !testOnly && toSend.length > 0 && config.mailUsedCents + total > config.mailLimitCents
-  // With no payment method saved, the group mails on its credit, and only as far as the credit goes.
+  // A restaurant with no payment method to be charged to (where one is required) mails on the group's credit, and
+  // only as far as the credit goes. It is asked restaurant by restaurant: the others' cards are not held back.
   const creditCovers = config.mailCentsPerCard > 0 ? Math.floor(config.mailCreditCents / config.mailCentsPerCard) : 0
-  const overCredit = !testOnly && config.mailOnCredit && toSend.length > 0 && total > config.mailCreditCents
+  const onCredit = liveToSend.filter((c) => rules(c)?.onCredit)
+  const creditTotal = onCredit.length * config.mailCentsPerCard
+  const overCredit = !testOnly && onCredit.length > 0 && creditTotal > config.mailCreditCents
+  const withoutMethod = [...new Set(onCredit.map((c) => c.restaurantName))].sort().join(', ')
 
   const send = async () => {
     setBusy('send')
@@ -328,7 +332,7 @@ export default function MailCardsPage() {
               )}
             </div>
             {config.mailNeedsPayMethod && toSend.length > 0 && (
-              <Alert kind="warn">A payment method must be saved before cards can be mailed for this investment group. An Investment Group Administrator can add it on <Link to="/billing">Billing</Link>. Until then, print the cards from Print cards.</Alert>
+              <Alert kind="warn">A payment method must be saved before cards can be mailed for {config.mailRestaurants.length === 1 ? 'this restaurant' : 'these restaurants'}. An Investment Group Administrator, or the restaurant’s owner, can add it on <Link to="/billing">Billing</Link>. Until then, print the cards from Print cards.</Alert>
             )}
             {!config.canMail && !config.mailNeedsPayMethod && toSend.length > 0 && <Alert kind="info">Having cards mailed spends money, so it needs the “have cards mailed” permission. Ask an owner or administrator.</Alert>}
             {config.mailFreeCards > 0 && !testOnly && liveToSend.length > 0 && (
@@ -337,9 +341,10 @@ export default function MailCardsPage() {
                 {Math.min(config.mailFreeCards, liveToSend.length) === liveToSend.length ? (liveToSend.length === 1 ? 'this card is' : 'these cards are') : `${config.mailFreeCards} of these are`} not charged.
               </Alert>
             )}
-            {config.mailOnCredit && config.mailFreeCards === 0 && !testOnly && toSend.length > 0 && !overCredit && (
+            {onCredit.length > 0 && config.mailFreeCards === 0 && !testOnly && !overCredit && (
               <Alert kind="info">
-                These are paid from your investment group’s credit: {money(config.mailCreditCents)} is left, and {money(total)} of it will be used.
+                {onCredit.length === liveToSend.length ? 'These are' : `${onCredit.length} of these (${withoutMethod}) ${onCredit.length === 1 ? 'is' : 'are'}`} paid from your investment group’s
+                credit: {money(config.mailCreditCents)} is left, and {money(creditTotal)} of it will be used.
               </Alert>
             )}
             {mixed && (
@@ -350,7 +355,8 @@ export default function MailCardsPage() {
             )}
             {overCredit && (
               <Alert kind="warn">
-                Your investment group’s {config.mailFreeCards > 0 ? 'free cards and credit cover' : `credit (${money(config.mailCreditCents)}) covers`} {creditCovers} card{creditCovers === 1 ? '' : 's'} at {money(config.mailCentsPerCard)} each, and {toSend.length} are
+                {onCredit.length < liveToSend.length && `${withoutMethod} ${new Set(onCredit.map((c) => c.restaurantId)).size === 1 ? 'has' : 'have'} no payment method. `}
+                Your investment group’s {config.mailFreeCards > 0 ? 'free cards and credit cover' : `credit (${money(config.mailCreditCents)}) covers`} {creditCovers} card{creditCovers === 1 ? '' : 's'} at {money(config.mailCentsPerCard)} each, and {onCredit.length} {onCredit.length < liveToSend.length ? 'of those ' : ''}are
                 chosen. Go back and choose fewer, or save a payment method on <Link to="/billing">Billing</Link> to mail them all.
               </Alert>
             )}
