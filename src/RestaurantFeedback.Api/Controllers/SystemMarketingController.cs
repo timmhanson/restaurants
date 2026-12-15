@@ -23,8 +23,10 @@ public class SystemMarketingController(AppDbContext db, LocationScrapes scrapes,
     [HttpGet]
     public async Task<CulversScrapesDto> Get(CancellationToken ct)
     {
-        var runs = await db.LocationScrapes.AsNoTracking().OrderByDescending(r => r.Id).Take(20).ToListAsync(ct);
+        // Whether a run is going on is asked first: asked after the runs were read, a run that finished in between
+        // would be reported as "nothing running" beside the results of the run before it.
         var now = scrapes.Now;
+        var runs = await db.LocationScrapes.AsNoTracking().OrderByDescending(r => r.Id).Take(20).ToListAsync(ct);
         var latest = runs.FirstOrDefault(r => r.Status == LocationScrapes.Done);
         return new CulversScrapesDto(now, latest is null ? null : Summary(latest), latest is null ? [] : LocationScrapes.Rows(latest),
             runs.Where(r => r.Id != latest?.Id && (now is null || r.Id != now.RunId)).Select(Summary).ToList(), verifier.Configured, verifier.Configured ? verifier.Description : null);
