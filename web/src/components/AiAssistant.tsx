@@ -68,7 +68,11 @@ export function AiCardPanel({ restaurantId, mood, onFilled, onMood }: {
   // The levels the group offers, cheapest first. With one there is a single Process button; with several, one for each.
   const levels = config.levels ?? []
   const several = levels.length > 1
-  const ready = !busy && text.trim().length >= 15
+  // The assistant needs a sentence to work from, so a press is not spent on a word or two.
+  const NEEDS = 15
+  const typed = text.trim().length
+  const ready = !busy && typed >= NEEDS
+  const tooShort = typed < NEEDS && !config.needsPayMethod
 
   const process = async (level?: string) => {
     setBusy(true)
@@ -107,6 +111,13 @@ export function AiCardPanel({ restaurantId, mood, onFilled, onMood }: {
         <textarea rows={4} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} data-no-track
           placeholder="e.g. Maria Lopez called, 815-555-0142. She came through the drive-thru last night, waited 20 minutes and her burger was cold. She was polite but said it is the second time." />
       </Field>
+      {tooShort && (
+        <p id="ai-needs-more" className="muted small" role="status" style={{ margin: '0.35rem 0 0' }}>
+          {typed === 0
+            ? 'Process lights up once you have typed a sentence about what happened.'
+            : `Type a little more: Process needs at least a sentence (${NEEDS - typed} more character${NEEDS - typed === 1 ? '' : 's'}).`}
+        </p>
+      )}
       <div className="row-actions" style={{ marginTop: '0.5rem' }}>
         {config.needsPayMethod ? (
           <span role="status">
@@ -117,6 +128,7 @@ export function AiCardPanel({ restaurantId, mood, onFilled, onMood }: {
           <div className="ai-levels" role="group" aria-label={`${done > 0 ? 'Process again' : 'Process'} with the assistant, at one of these levels`}>
             {levels.map((l, i) => (
               <button key={l.id} type="button" className={`ai-level ${i === 0 ? 'first' : ''}`} disabled={!ready} onClick={() => void process(l.id)}
+                title={tooShort ? 'Type a sentence about what happened first.' : undefined} aria-describedby={tooShort ? 'ai-needs-more' : undefined}
                 aria-label={`Process at the ${l.label} level, ${free > 0 ? 'free' : l.price}`}>
                 <span className="ai-level-name">{busyLevel === l.id ? 'Reading…' : `${done > 0 ? 'Process again' : 'Process'} · ${l.label}`}</span>
                 <span className="ai-level-price">{free > 0 ? <>free <small>then {l.price}</small></> : l.price}</span>
@@ -126,6 +138,7 @@ export function AiCardPanel({ restaurantId, mood, onFilled, onMood }: {
           </div>
         ) : (
           <button type="button" className="btn btn-primary" onClick={() => void process(levels[0]?.id)} disabled={!ready}
+            title={tooShort ? 'Type a sentence about what happened first.' : undefined} aria-describedby={tooShort ? 'ai-needs-more' : undefined}
             aria-label={`Process with the assistant, ${cost}`}>
             {busy ? 'Reading…' : done > 0 ? `Process again · ${cost}` : `Process · ${cost}`}
           </button>
